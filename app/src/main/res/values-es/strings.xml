@@ -337,6 +337,21 @@
     <string name="update_check_failed">Error al buscar actualizaciones: %1$s</string>
     <string name="update_installer_unavailable">Android no pudo abrir el instalador de paquetes</string>
     <!-- dumber.chat -->
+    <string name="closed_phone_messaging">Mensajería con el teléfono cerrado</string>
+    <string name="closed_phone_summary">App predeterminada, batería, notificaciones y pantalla exterior Kyocera</string>
+    <string name="closed_phone_status">App de SMS predeterminada: %1$s\nOptimización de batería: %2$s\nNotificaciones: %3$s\nPantalla exterior Kyocera: %4$s</string>
+    <string name="battery_unrestricted">Sin restricciones</string>
+    <string name="battery_optimized">Optimizada</string>
+    <string name="cover_available">Disponible</string>
+    <string name="cover_unavailable">No disponible</string>
+    <string name="choose_default_sms">Elegir app de SMS predeterminada</string>
+    <string name="open_battery_settings">Ajustes de optimización de batería</string>
+    <string name="open_notification_settings">Ajustes de notificaciones</string>
+    <string name="preview_cover_alert">Probar alerta en pantalla exterior</string>
+    <string name="cover_alert_preview">DPAD SMS: las alertas en la pantalla exterior funcionan</string>
+    <string name="cover_alert_sent">Alerta en pantalla exterior enviada</string>
+    <string name="closed_phone_instructions">1. Mantén DPAD SMS como app de SMS predeterminada.\n2. Instala la última actualización de software de Kyocera.\n3. En DuraXV Extreme/E4810 y Extreme+/E4811, desactiva el modo Eco.\n4. Sal de la app con CLR/Atrás en lugar de END cuando sea posible.\n5. Si los mensajes llegan pero no aparece una alerta fuera, usa Probar alerta en pantalla exterior en un modelo Kyocera compatible.</string>
+    <string name="settings_unavailable">Esta pantalla de ajustes no está disponible en este teléfono.</string>
     <string name="dumber_encrypted">cifrado</string>
     <string name="dumber_status_encrypted">Cifrado de extremo a extremo</string>
     <string name="dumber_status_sms">SMS/MMS: sin cifrado de extremo a extremo</string>

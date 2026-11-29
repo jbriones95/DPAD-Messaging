@@ -198,9 +198,19 @@ object NotificationHelper {
 
         context.getSystemService(NotificationManager::class.java)
             .notify(notifId, builder.build())
+        CoverScreenNotifier.notify(
+            context,
+            notifId,
+            when (Prefs.get().lockScreenPrivacy) {
+                Prefs.PRIVACY_NONE -> context.getString(R.string.new_message)
+                Prefs.PRIVACY_SENDER_ONLY -> senderName
+                else -> "$senderName: $body"
+            }
+        )
     }
 
     fun cancelNotification(context: Context, notifId: Int) {
+        CoverScreenNotifier.cancel(context, notifId)
         context.getSystemService(NotificationManager::class.java).cancel(notifId)
     }
 

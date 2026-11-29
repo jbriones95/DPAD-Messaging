@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import androidx.core.app.NotificationCompat
 import com.dpad.messaging.databases.MessagesDatabase
 import com.dpad.messaging.helpers.AppCoroutineScopes
 import com.dpad.messaging.helpers.ContactHelper
@@ -61,6 +62,7 @@ class App : Application() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Incoming SMS and MMS messages"
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
                 enableVibration(true)
                 enableLights(true)
                 lightColor = accent
@@ -88,6 +90,7 @@ class App : Application() {
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Incoming SMS and MMS messages without heads-up banners"
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
                 enableVibration(false)
                 enableLights(false)
             }
@@ -135,6 +138,7 @@ class App : Application() {
         val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Incoming SMS and MMS messages"
             enableVibration(true)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             this.vibrationPattern = vibrationPattern
             enableLights(true)
             lightColor = accent

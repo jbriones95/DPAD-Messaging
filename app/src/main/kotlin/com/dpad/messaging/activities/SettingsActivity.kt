@@ -260,6 +260,13 @@ class SettingsActivity : BaseActivity() {
         navRow(c, "Connect dumber.chat", "Encrypted messaging with confirmed SMS fallback") {
             startActivity(Intent(this, com.dpad.messaging.dumber.DumberConnectActivity::class.java))
         }
+        navRow(
+            c,
+            getString(R.string.closed_phone_messaging),
+            getString(R.string.closed_phone_summary)
+        ) {
+            startActivity(Intent(this, BackgroundMessagingActivity::class.java))
+        }
 
         toggleRow(
             container = c,

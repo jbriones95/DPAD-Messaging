@@ -220,6 +220,12 @@
             android:label="@string/settings" />
 
         <activity
+            android:name=".activities.BackgroundMessagingActivity"
+            android:exported="false"
+            android:parentActivityName=".activities.SettingsActivity"
+            android:label="@string/closed_phone_messaging" />
+
+        <activity
             android:name=".activities.ArchivedConversationsActivity"
             android:exported="false"
             android:parentActivityName=".activities.MainActivity"
