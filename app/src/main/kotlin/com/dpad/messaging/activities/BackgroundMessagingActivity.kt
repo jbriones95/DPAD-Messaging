@@ -6,11 +6,12 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.provider.Telephony
 import android.widget.Toast
-import androidx.appcompat.app.NotificationManagerCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.dpad.messaging.App
 import com.dpad.messaging.R
