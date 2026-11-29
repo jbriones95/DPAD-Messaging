@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.18
+
+- Adds Kyocera cover-screen alerts on supported DuraXV models, so messages can be seen with the flip closed.
+- Adds a Closed-phone messaging settings screen with default-app, battery, notification, and cover-screen checks.
+- Improves lock-screen notifications and adds shortcuts to the relevant Android settings.
+- Includes guidance for Kyocera Eco Mode, firmware updates, and exiting apps with CLR/Back.
+
 ## 0.5.17.1
 
 - Fixes a crash and lost messages when receiving texts on older Kyocera phones.

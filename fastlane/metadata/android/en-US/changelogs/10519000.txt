@@ -1,0 +1,1 @@
+Adds Kyocera cover-screen alerts on supported DuraXV models and a Closed-phone messaging settings screen with default-app, battery, notification, and cover-screen checks. Improves lock-screen notifications and includes Kyocera setup guidance.
