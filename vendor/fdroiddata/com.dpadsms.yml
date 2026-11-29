@@ -14,6 +14,15 @@ Binaries: https://github.com/jbriones95/DPAD-Messaging/releases/download/v%v/app
 AllowedAPKSigningKeys: c7eeb6b0a8089ead8ff786af45ffc545f4c4f7be38dd62655e42843eec91ed6e
 
 Builds:
+  - versionName: 0.5.18
+    versionCode: 10519000
+    commit: f8d9608a2b8101a623e70fe5f513de76f630213c
+    subdir: app
+    ndk: 30.0.16248370
+    prebuild:
+      - rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+    gradle:
+      - yes
   - versionName: 0.5.17.1
     versionCode: 10518000
     commit: 891161f161ce02ae0308fd3810d6d480cea10dfb
@@ -266,5 +275,5 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+(\.\d+)?$
-CurrentVersion: 0.5.17.1
-CurrentVersionCode: 10518000
+CurrentVersion: 0.5.18
+CurrentVersionCode: 10519000
