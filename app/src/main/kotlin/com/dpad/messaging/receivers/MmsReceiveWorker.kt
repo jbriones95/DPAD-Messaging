@@ -88,6 +88,13 @@ class MmsReceiveWorker(
         }
 
         MmsPartCache.remove(msgId)
+        if (!MmsHelper.hasDisplayableContent(applicationContext, msgId, row.subject)) {
+            // A carrier read receipt or delivery notice has no parts. Hide it.
+            applicationContext.contentResolver.delete("content://mms/$msgId".toUri(), null, null)
+            MessageCache.invalidate(row.threadId)
+            refresh(row.threadId)
+            return
+        }
         val body = MmsHelper.getMmsDisplayBody(applicationContext, msgId, row.subject)
         val blockedNumbers = App.get().database.blockedNumbersDao().getAll()
         val blockedKeywords = App.get().database.blockedKeywordsDao().getAll()

@@ -60,6 +60,16 @@ object MmsHelper {
         return "MMS"
     }
 
+    /**
+     * True when the downloaded MMS has anything worth showing. Empty final rows
+     * are usually carrier read receipts or delivery notices.
+     */
+    fun hasDisplayableContent(context: Context, msgId: Long, subject: String): Boolean {
+        if (subject.isNotBlank()) return true
+        return getMmsTextBody(context, msgId).isNotBlank() ||
+            getMmsAttachments(context, msgId).isNotEmpty()
+    }
+
     private fun getCachedParts(context: Context, msgId: Long): MmsPartCache.CachedParts {
         val cached = MmsPartCache.get(msgId)
         if (cached != null) {

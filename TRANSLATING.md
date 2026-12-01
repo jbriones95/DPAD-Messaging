@@ -512,7 +512,7 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `dumber_session_ended` | dumber.chat disconnected | — |
 | `dumber_session_ended_detail` | Your encrypted messaging session ended. Verify your phone number to reconnect. | — |
 | `mms_download_started` | Downloading message… | — |
-| `mms_download_unavailable` | This message has no downloadable content. | — |
+| `mms_empty_hidden` | Empty message hidden. | — |
 
 <!-- 343 strings -->
 

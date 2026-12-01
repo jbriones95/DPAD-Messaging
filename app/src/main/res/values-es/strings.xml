@@ -373,5 +373,5 @@
     <string name="dumber_session_ended">dumber.chat desconectado</string>
     <string name="dumber_session_ended_detail">Tu sesión de mensajería cifrada finalizó. Verifica tu número de teléfono para volver a conectarte.</string>
     <string name="mms_download_started">Descargando mensaje…</string>
-    <string name="mms_download_unavailable">Este mensaje no tiene contenido descargable.</string>
+    <string name="mms_empty_hidden">Mensaje vacío oculto.</string>
 </resources>

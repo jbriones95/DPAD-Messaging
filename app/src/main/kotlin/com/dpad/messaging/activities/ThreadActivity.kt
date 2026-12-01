@@ -59,6 +59,7 @@ import com.dpad.messaging.helpers.ReactionParser
 import com.dpad.messaging.helpers.MessageSenders
 import com.dpad.messaging.helpers.MmsAttachmentSaver
 import com.dpad.messaging.helpers.MmsDownloadPolicy
+import com.dpad.messaging.helpers.MmsHelper
 import com.dpad.messaging.helpers.MmsAttachmentShare
 import com.dpad.messaging.helpers.NotificationHelper
 import com.dpad.messaging.helpers.Prefs
@@ -2007,11 +2008,31 @@ class ThreadActivity : BaseActivity() {
         val hasReadableBody = message.body.isNotBlank() && message.body != "MMS"
         if (attachments.isNotEmpty() || hasReadableBody) return
 
-        val started = MmsDownloadPolicy.downloadPending(this, message.id, selectedSubId)
+        // The row may have been queried before its parts were persisted. Recheck
+        // once before treating it as empty.
+        MmsPartCache.remove(message.id)
+        val providerHasContent =
+            runCatching { MmsHelper.getMmsAttachments(this, message.id).isNotEmpty() }.getOrDefault(false) ||
+                runCatching { MmsHelper.getMmsTextBody(this, message.id).isNotBlank() }.getOrDefault(false)
+        if (providerHasContent) {
+            MessageCache.invalidate(threadId)
+            loadMessages()
+            return
+        }
+
+        if (MmsDownloadPolicy.downloadPending(this, message.id, selectedSubId)) {
+            android.widget.Toast.makeText(
+                this, R.string.mms_download_started, android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        // Nothing downloadable: an empty carrier receipt/notice. Hide it.
+        runCatching { contentResolver.delete(Uri.parse("content://mms/${message.id}"), null, null) }
+        MessageCache.invalidate(threadId)
+        loadMessages()
         android.widget.Toast.makeText(
-            this,
-            if (started) R.string.mms_download_started else R.string.mms_download_unavailable,
-            android.widget.Toast.LENGTH_SHORT
+            this, R.string.mms_empty_hidden, android.widget.Toast.LENGTH_SHORT
         ).show()
     }
 
