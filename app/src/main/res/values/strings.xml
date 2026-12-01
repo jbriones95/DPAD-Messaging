@@ -373,4 +373,7 @@
     <string name="dumber_session_ended_detail">Your encrypted messaging session ended. Verify your phone number to reconnect.</string>
     <string name="mms_download_started">Downloading message…</string>
     <string name="mms_empty_hidden">Empty message hidden.</string>
+    <string name="closed_phone_status_title">Status</string>
+    <string name="closed_phone_setup_title">Setup</string>
+    <string name="closed_phone_tips_title">Tips</string>
 </resources>

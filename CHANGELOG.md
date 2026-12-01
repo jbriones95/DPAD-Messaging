@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Long conversations keep the history you have already scrolled through. Returning from the inbox shows it instantly and refreshes only the newest messages, instead of resetting to the first page.
+- Older history starts loading a little earlier while scrolling up.
+- The closed-phone messaging screen now has a clearer status card, grouped setup actions and a tips section.
+
 ## 0.5.20
 
 - Fix incoming SMS/MMS crashing on Android 10–13. The background receive workers were passing Android 14's remote-messaging foreground-service type on older versions, where it is not allowed.

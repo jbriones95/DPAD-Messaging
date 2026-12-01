@@ -374,4 +374,7 @@
     <string name="dumber_session_ended_detail">Deine verschlüsselte Nachrichtensitzung wurde beendet. Bestätige deine Telefonnummer, um dich erneut zu verbinden.</string>
     <string name="mms_download_started">Nachricht wird heruntergeladen…</string>
     <string name="mms_empty_hidden">Leere Nachricht ausgeblendet.</string>
+    <string name="closed_phone_status_title">Status</string>
+    <string name="closed_phone_setup_title">Einrichtung</string>
+    <string name="closed_phone_tips_title">Hinweise</string>
 </resources>

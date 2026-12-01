@@ -151,8 +151,8 @@ class ThreadActivity : BaseActivity() {
     private val providerHandler = Handler(Looper.getMainLooper())
     private val providerRefreshRunnable = Runnable {
         providerRefreshPending = false
-        MessageCache.invalidate(threadId)
-        MmsPartCache.clear()
+        // Keep the pages already loaded; loadMessages() refreshes the newest page
+        // and merges it, so marking a thread read does not reset long history.
         loadMessages()
     }
     private val providerObserver = object : ContentObserver(providerHandler) {
@@ -366,8 +366,6 @@ class ThreadActivity : BaseActivity() {
         dumberUi?.open()
         if (messageDataDirty) {
             messageDataDirty = false
-            MessageCache.invalidate(threadId)
-            MmsPartCache.clear()
             loadMessages()
         }
         // Pick up a change to the reactions setting made while this thread was open.
@@ -540,7 +538,7 @@ class ThreadActivity : BaseActivity() {
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
-                    if (lm.findFirstVisibleItemPosition() <= 3) loadOlderMessages()
+                    if (lm.findFirstVisibleItemPosition() <= 10) loadOlderMessages()
                 }
             })
             // D-Pad DOWN from last message → compose bar
@@ -1572,8 +1570,10 @@ class ThreadActivity : BaseActivity() {
         // Show cached data immediately for instant warm loads.
         val cached = MessageCache.get(threadId)
         if (cached != null) {
-            loadedMessages = cached.takeLast(pageSize)
-            hasMoreHistory = cached.size > pageSize
+            // Keep every page already loaded so returning to the thread does not
+            // force the user to scroll the history again.
+            loadedMessages = cached
+            hasMoreHistory = cached.size >= pageSize
             if (BuildConfig.DEBUG) Log.d("DPAD_MSG", "ThreadActivity.loadMessages() cache hit: ${cached.size} messages")
             displayMessages(loadedMessages, fromCache = true, generation = generation)
         }
@@ -1587,17 +1587,19 @@ class ThreadActivity : BaseActivity() {
                     threadId,
                     App.get().contactHelper,
                     limit = pageSize,
-                    offset = if (loadedMessages.isEmpty()) 0 else loadedMessages.size - pageSize
+                    offset = 0
                 )
             }
             if (generation != messageLoadGeneration) return@launch
-            hasMoreHistory = page.size >= pageSize
+            val hadHistory = loadedMessages.isNotEmpty()
             if (loadedMessages.isEmpty()) {
                 loadedMessages = page
+                hasMoreHistory = page.size >= pageSize
             } else {
                 loadedMessages = mergeMessagePage(loadedMessages, page)
+                hasMoreHistory = hasMoreHistory || page.size >= pageSize
             }
-            hasMoreHistory = hasMoreHistory || page.size >= pageSize
+            if (hadHistory && page.isEmpty()) hasMoreHistory = false
             if (BuildConfig.DEBUG) Log.d("DPAD_MSG", "ThreadActivity.loadMessages() got ${loadedMessages.size} recent messages")
             MessageCache.put(threadId, loadedMessages)
             displayMessages(loadedMessages, fromCache = false, generation = generation)
