@@ -8,15 +8,15 @@ DPAD Messaging is a community project, and translations are welcome. The app shi
 
 | Language | Folder | Status |
 | --- | --- | --- |
-| English | `app/src/main/res/values/` | Source of truth (322 strings) |
-| German | `app/src/main/res/values-de/` | Complete (322/322) |
-| Spanish | `app/src/main/res/values-es/` | Complete (322/322) |
+| English | `app/src/main/res/values/` | Source of truth (341 strings) |
+| German | `app/src/main/res/values-de/` | Complete (341/341) |
+| Spanish | `app/src/main/res/values-es/` | Complete (341/341) |
 
 German and Spanish are complete. More languages are welcome — [open an issue](https://github.com/jbriones95/DPAD-Messaging/issues/new?template=translation.yml) to start one.
 
 ## What needs translating
 
-All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **322 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
+All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **341 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
 
 ## How to contribute
 
@@ -335,6 +335,7 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `about` | About | — |
 | `version` | Version | — |
 | `new_message` | New message | — |
+| `receiving_message` | Receiving message… | — |
 | `mms_download_pending_title` | MMS waiting to download | — |
 | `mms_download_pending_text` | Tap Download to get this message. | — |
 | `download_mms` | Download | — |
@@ -475,6 +476,21 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `install_update` | Install update | — |
 | `update_check_failed` | Update check failed: %1$s | Keep placeholders: `%1$s` |
 | `update_installer_unavailable` | Android could not open the package installer | — |
+| `closed_phone_messaging` | Closed-phone messaging | — |
+| `closed_phone_summary` | Default app, battery, notifications, and Kyocera cover-screen alerts | — |
+| `closed_phone_status` | Default SMS app: %1$s\nBattery optimization: %2$s\nNotifications: %3$s\nKyocera cover screen: %4$s | Keep placeholders: `%1$s`, `%2$s`, `%3$s`, `%4$s`; Contains a line break (`\n`) |
+| `battery_unrestricted` | Unrestricted | — |
+| `battery_optimized` | Optimized | — |
+| `cover_available` | Available | — |
+| `cover_unavailable` | Not available | — |
+| `choose_default_sms` | Choose default SMS app | — |
+| `open_battery_settings` | Battery optimization settings | — |
+| `open_notification_settings` | Notification settings | — |
+| `preview_cover_alert` | Preview cover-screen alert | — |
+| `cover_alert_preview` | DPAD SMS: cover-screen alerts are working | — |
+| `cover_alert_sent` | Cover-screen alert sent | — |
+| `closed_phone_instructions` | 1. Keep DPAD SMS as the default SMS app.\n2. Install the latest Kyocera software update.\n3. On DuraXV Extreme/E4810 and Extreme+/E4811, turn Eco Mode off.\n4. Exit with CLR/Back instead of END when possible.\n5. If messages arrive but no alert appears outside, use Preview cover-screen alert on a supported Kyocera model. | Contains a line break (`\n`) |
+| `settings_unavailable` | This settings screen is not available on this phone. | — |
 | `dumber_encrypted` | encrypted | — |
 | `dumber_status_encrypted` | End-to-end encrypted | — |
 | `dumber_status_sms` | SMS/MMS — not end-to-end encrypted | — |
@@ -492,8 +508,11 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `dumber_status_sim_unconnected` | SMS · SIM not connected | — |
 | `dumber_recipient_unavailable` | Recipient no longer available on dumber.chat | — |
 | `dumber_recipient_unavailable_sms` | Send this message as regular SMS? | — |
+| `dumber_account_alerts` | dumber.chat account alerts | — |
+| `dumber_session_ended` | dumber.chat disconnected | — |
+| `dumber_session_ended_detail` | Your encrypted messaging session ended. Verify your phone number to reconnect. | — |
 
-<!-- 322 strings -->
+<!-- 341 strings -->
 
 ## Keeping this list current
 
