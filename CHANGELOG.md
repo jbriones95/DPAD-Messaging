@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix incoming SMS/MMS crashing on Android 10–13. The background receive workers were passing Android 14's remote-messaging foreground-service type on older versions, where it is not allowed.
+
 ## 0.5.19
 
 - D-pad navigation through a conversation now works past messages containing links. Links are still tappable and OK still opens them, but arrow keys no longer get swallowed by the link handler.

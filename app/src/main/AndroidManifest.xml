@@ -80,6 +80,10 @@
 
         <activity android:name=".dumber.DumberGroupActivity" android:exported="false" android:label="Encrypted group" />
         <activity android:name=".dumber.DumberConnectActivity" android:exported="false" android:label="dumber.chat" />
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="remoteMessaging"
+            tools:node="merge" />
         <service android:name=".dumber.DumberSyncService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <!-- ─── Activities ─── -->
         <activity

@@ -36,7 +36,10 @@ class MmsReceiveWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val notification = NotificationHelper.receivingNotification(applicationContext)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // Passing a foreground-service type requires it to be declared in the
+        // merged manifest. Remote messaging only exists from Android 14; on
+        // API 29-33 startForeground(id, notification, type) would throw.
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ForegroundInfo(
                 FOREGROUND_NOTIFICATION_ID,
                 notification,
