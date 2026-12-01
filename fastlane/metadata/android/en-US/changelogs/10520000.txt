@@ -1,0 +1,3 @@
+D-pad navigation now works past messages containing links, so you can move through the whole conversation.
+
+Sent picture and audio messages refresh after sending instead of showing a stale "MMS" label. Tap an incoming MMS that has not downloaded to start the download; empty carrier receipts are hidden when there is nothing to download.
