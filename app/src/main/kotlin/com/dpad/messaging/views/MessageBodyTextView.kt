@@ -34,7 +34,10 @@ class MessageBodyTextView @JvmOverloads constructor(
         isScrollbarFadingEnabled = false
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         linksClickable = true
-        movementMethod = LinkMovementMethod.getInstance()
+        // LinkMovementMethod handles taps, but its key handling swallows D-pad
+        // arrows (it moves the text selection instead). Let those keys reach
+        // the message list; onKeyDown below still activates links with OK.
+        movementMethod = DpadLinkMovementMethod
         highlightColor = context.getColor(R.color.bubbleTextHighlight)
     }
 
@@ -134,5 +137,22 @@ class MessageBodyTextView @JvmOverloads constructor(
 
     private companion object {
         const val MAX_HEIGHT_RATIO = 0.45f
+
+        /** Link taps only: arrow keys belong to the message list's focus navigation. */
+        private object DpadLinkMovementMethod : LinkMovementMethod() {
+            override fun onKeyDown(
+                widget: TextView,
+                text: Spannable,
+                keyCode: Int,
+                event: android.view.KeyEvent
+            ): Boolean = false
+
+            override fun onKeyUp(
+                widget: TextView,
+                text: Spannable,
+                keyCode: Int,
+                event: android.view.KeyEvent
+            ): Boolean = false
+        }
     }
 }

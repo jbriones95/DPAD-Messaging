@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- D-pad navigation through a conversation now works past messages containing links. Links are still tappable and OK still opens them, but arrow keys no longer get swallowed by the link handler.
+- The 0.5.18 server move, session-ended notification and Kyocera closed-phone support are included.
+
 ## 0.5.18
 
 - Adds Kyocera cover-screen alerts on supported DuraXV models, so messages can be seen with the flip closed.
