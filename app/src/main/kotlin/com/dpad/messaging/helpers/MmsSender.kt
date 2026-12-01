@@ -14,7 +14,6 @@ import com.klinker.android.send_message.Transaction as KlinkerTransaction
 import com.dpad.messaging.extensions.getOwnPhoneNumbers
 import com.dpad.messaging.receivers.MmsSentReceiver
 import java.io.ByteArrayOutputStream
-
 /**
  * Sends MMS messages by composing the PDU, persisting it to the system MMS provider,
  * and delegating transport to the platform via `SmsManager.sendMultimediaMessage()`.
@@ -190,6 +189,9 @@ object MmsSender {
             }
             return false
         }
+        // Parts are attached asynchronously; drop any empty snapshot cached
+        // while the row was being created so the thread reloads the real media.
+        MmsPartCache.clear()
         return true
     }
 

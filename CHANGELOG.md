@@ -3,6 +3,7 @@
 ## Unreleased
 
 - D-pad navigation through a conversation now works past messages containing links. Links are still tappable and OK still opens them, but arrow keys no longer get swallowed by the link handler.
+- Sent picture/audio MMS messages now refresh from the provider instead of leaving a stale "MMS" placeholder when parts are attached a moment later.
 - The 0.5.18 server move, session-ended notification and Kyocera closed-phone support are included.
 
 ## 0.5.18

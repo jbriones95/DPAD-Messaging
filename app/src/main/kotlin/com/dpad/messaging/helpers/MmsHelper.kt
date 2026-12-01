@@ -143,10 +143,15 @@ object MmsHelper {
             )
         }
 
-        return MmsPartCache.CachedParts(
+        val parts = MmsPartCache.CachedParts(
             textBody = textBody,
             attachments = attachments
-        ).also { if (querySucceeded) MmsPartCache.put(msgId, it) }
+        )
+        // A just-sent or not-yet-downloaded MMS can briefly have no parts. Never
+        // cache that empty result, or the thread keeps showing the "MMS" fallback
+        // even after the real picture/audio parts become available.
+        val hasContent = textBody.isNotBlank() || attachments.isNotEmpty()
+        return parts.also { if (querySucceeded && hasContent) MmsPartCache.put(msgId, it) }
     }
 
     private fun bestFileName(name: String, contentLocation: String, mimeType: String): String {

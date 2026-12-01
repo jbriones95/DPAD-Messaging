@@ -1978,7 +1978,11 @@ class ThreadActivity : BaseActivity() {
                 runCatching { voiceAttachmentFileForSend?.delete() }
             }
             scrollToBottomAfterSend = true
-            withContext(Dispatchers.Main) { loadMessages(); dumberUi?.refreshPending(prompt = true) }
+            withContext(Dispatchers.Main) {
+                MessageCache.invalidate(threadId)
+                loadMessages()
+                dumberUi?.refreshPending(prompt = true)
+            }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 withContext(Dispatchers.Main) {
