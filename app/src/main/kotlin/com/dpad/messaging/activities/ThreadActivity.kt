@@ -58,6 +58,7 @@ import com.dpad.messaging.helpers.MmsPartCache
 import com.dpad.messaging.helpers.ReactionParser
 import com.dpad.messaging.helpers.MessageSenders
 import com.dpad.messaging.helpers.MmsAttachmentSaver
+import com.dpad.messaging.helpers.MmsDownloadPolicy
 import com.dpad.messaging.helpers.MmsAttachmentShare
 import com.dpad.messaging.helpers.NotificationHelper
 import com.dpad.messaging.helpers.Prefs
@@ -518,6 +519,7 @@ class ThreadActivity : BaseActivity() {
             onMessageLongClick = { message -> showMessageContextMenu(message) },
             onAttachmentAction = { attachment -> showAttachmentContextMenu(attachment) },
             threadNumbers = (participants + phoneNumber).filter { it.isNotBlank() },
+            onMessageClick = { message -> handleMessageClick(message) },
             onMessageFocused = { message, number, total ->
                 focusedMessageKey = MessageFocusKey(message.id, message.isMms, message.isIncoming)
                 binding.tvMessageContext.text = getString(R.string.message_context_position, number, total)
@@ -1992,6 +1994,25 @@ class ThreadActivity : BaseActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Incoming MMS rows can exist before their parts have downloaded. A plain tap
+     * on such a bubble starts the deferred download instead of doing nothing.
+     */
+    private fun handleMessageClick(message: Message) {
+        if (!message.isMms || !message.isIncoming) return
+        val attachments = runCatching { MmsAttachmentJson.decode(message.attachmentsJson) }
+            .getOrDefault(emptyList())
+        val hasReadableBody = message.body.isNotBlank() && message.body != "MMS"
+        if (attachments.isNotEmpty() || hasReadableBody) return
+
+        val started = MmsDownloadPolicy.downloadPending(this, message.id, selectedSubId)
+        android.widget.Toast.makeText(
+            this,
+            if (started) R.string.mms_download_started else R.string.mms_download_unavailable,
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
     }
 
     private suspend fun showSendNotStartedFeedback() {

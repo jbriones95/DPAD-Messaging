@@ -372,4 +372,6 @@
     <string name="dumber_account_alerts">dumber.chat-Kontowarnungen</string>
     <string name="dumber_session_ended">dumber.chat getrennt</string>
     <string name="dumber_session_ended_detail">Deine verschlüsselte Nachrichtensitzung wurde beendet. Bestätige deine Telefonnummer, um dich erneut zu verbinden.</string>
+    <string name="mms_download_started">Nachricht wird heruntergeladen…</string>
+    <string name="mms_download_unavailable">Diese Nachricht enthält keine herunterladbaren Inhalte.</string>
 </resources>

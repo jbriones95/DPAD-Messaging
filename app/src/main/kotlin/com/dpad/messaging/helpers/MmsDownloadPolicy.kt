@@ -24,7 +24,8 @@ object MmsDownloadPolicy {
         EventBus.getDefault().post(RefreshConversations())
     }
 
-    fun downloadPending(context: Context, messageId: Long, fallbackSubscriptionId: Int = -1) {
+    /** Starts the platform download when this row is a pending notification. */
+    fun downloadPending(context: Context, messageId: Long, fallbackSubscriptionId: Int = -1): Boolean {
         val uri = Uri.parse("content://mms/$messageId")
         val pending = context.contentResolver.query(
             uri,
@@ -53,7 +54,7 @@ object MmsDownloadPolicy {
                 transactionId = cursor.getString(3).orEmpty(),
                 subscriptionId = subscriptionId
             )
-        } ?: return
+        } ?: return false
 
         DownloadManager.getInstance().downloadMultimediaMessage(
             context,
@@ -63,9 +64,12 @@ object MmsDownloadPolicy {
             true,
             pending.subscriptionId
         )
+        return true
     }
 
-    fun downloadPending(context: Context) {
+    /** Starts every pending MMS download; returns how many were started. */
+    fun downloadPending(context: Context): Int {
+        var started = 0
         context.contentResolver.query(
             Uri.parse("content://mms"),
             arrayOf("_id", Telephony.Mms.SUBSCRIPTION_ID),
@@ -76,9 +80,10 @@ object MmsDownloadPolicy {
             while (cursor.moveToNext()) {
                 val messageId = cursor.getLong(0)
                 val subscriptionId = if (!cursor.isNull(1)) cursor.getInt(1) else -1
-                downloadPending(context, messageId, subscriptionId)
+                if (downloadPending(context, messageId, subscriptionId)) started++
             }
         }
+        return started
     }
 
     fun cancelPendingNotification(context: Context, messageId: Long) {

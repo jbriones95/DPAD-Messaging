@@ -8,15 +8,15 @@ DPAD Messaging is a community project, and translations are welcome. The app shi
 
 | Language | Folder | Status |
 | --- | --- | --- |
-| English | `app/src/main/res/values/` | Source of truth (341 strings) |
-| German | `app/src/main/res/values-de/` | Complete (341/341) |
-| Spanish | `app/src/main/res/values-es/` | Complete (341/341) |
+| English | `app/src/main/res/values/` | Source of truth (343 strings) |
+| German | `app/src/main/res/values-de/` | Complete (343/343) |
+| Spanish | `app/src/main/res/values-es/` | Complete (343/343) |
 
 German and Spanish are complete. More languages are welcome — [open an issue](https://github.com/jbriones95/DPAD-Messaging/issues/new?template=translation.yml) to start one.
 
 ## What needs translating
 
-All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **341 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
+All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **343 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
 
 ## How to contribute
 
@@ -511,8 +511,10 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `dumber_account_alerts` | dumber.chat account alerts | — |
 | `dumber_session_ended` | dumber.chat disconnected | — |
 | `dumber_session_ended_detail` | Your encrypted messaging session ended. Verify your phone number to reconnect. | — |
+| `mms_download_started` | Downloading message… | — |
+| `mms_download_unavailable` | This message has no downloadable content. | — |
 
-<!-- 341 strings -->
+<!-- 343 strings -->
 
 ## Keeping this list current
 

@@ -371,4 +371,6 @@
     <string name="dumber_account_alerts">dumber.chat account alerts</string>
     <string name="dumber_session_ended">dumber.chat disconnected</string>
     <string name="dumber_session_ended_detail">Your encrypted messaging session ended. Verify your phone number to reconnect.</string>
+    <string name="mms_download_started">Downloading message…</string>
+    <string name="mms_download_unavailable">This message has no downloadable content.</string>
 </resources>
