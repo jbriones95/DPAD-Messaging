@@ -67,6 +67,12 @@ jobs:
             done
             active="$(jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress")] | length' <<< "$response")"
             if [[ "$active" == "0" ]]; then
+              # A tag push starts this workflow and Android CI at the same time;
+              # give CI a short grace period to register before failing.
+              if (( attempt <= 8 )); then
+                sleep 15
+                continue
+              fi
               echo "No successful Android CI run exists for $RELEASE_SHA" >&2
               exit 1
             fi
