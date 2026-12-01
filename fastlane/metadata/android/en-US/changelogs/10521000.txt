@@ -1,0 +1,1 @@
+Fixes a crash on Android 10–13 that prevented incoming SMS and MMS from being received. The background receive worker was using an Android 14-only foreground-service type on older versions.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.20
 
 - Fix incoming SMS/MMS crashing on Android 10–13. The background receive workers were passing Android 14's remote-messaging foreground-service type on older versions, where it is not allowed.
 
