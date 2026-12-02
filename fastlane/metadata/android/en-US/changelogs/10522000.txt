@@ -1,0 +1,3 @@
+Long conversations now keep the history you have already scrolled through. Returning from the inbox is instant and refreshes only the newest messages instead of starting over at the first page. Older history also begins loading a little sooner while scrolling up.
+
+The closed-phone messaging screen has a clearer status card, grouped setup actions and a tips section.

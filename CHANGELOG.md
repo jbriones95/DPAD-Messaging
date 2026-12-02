@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.21
 
 - Long conversations keep the history you have already scrolled through. Returning from the inbox shows it instantly and refreshes only the newest messages, instead of resetting to the first page.
 - Older history starts loading a little earlier while scrolling up.
