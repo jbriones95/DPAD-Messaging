@@ -1,129 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/colorBackground"
-    android:fillViewport="true">
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="@dimen/padding_large">
+        android:layout_height="@dimen/toolbar_height"
+        android:background="@color/toolbarBg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/toolbar_padding_h"
+        android:paddingEnd="@dimen/toolbar_padding_h">
+
+        <ImageButton
+            android:id="@+id/btn_back"
+            android:layout_width="@dimen/toolbar_button_width"
+            android:layout_height="@dimen/toolbar_height"
+            android:background="@drawable/button_focusable_bg"
+            android:contentDescription="@string/back"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:scaleType="center"
+            android:src="@drawable/ic_back"
+            app:tint="@color/toolbar_icon_tint" />
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:focusable="false"
+            android:paddingStart="@dimen/padding_small"
             android:text="@string/closed_phone_messaging"
             android:textColor="@color/toolbarText"
             android:textSize="@dimen/text_size_title"
             android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/padding_small"
-            android:layout_marginBottom="@dimen/padding_large"
-            android:text="@string/closed_phone_summary"
-            android:textColor="@color/text_secondary"
-            android:textSize="@dimen/text_size_normal" />
+    </LinearLayout>
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_small"
-            android:text="@string/closed_phone_status_title"
-            android:textColor="@color/colorSecondary"
-            android:textSize="@dimen/text_size_small"
-            android:textStyle="bold" />
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
         <LinearLayout
+            android:id="@+id/rows_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_large"
-            android:background="@drawable/details_row_bg"
             android:orientation="vertical"
-            android:padding="@dimen/padding_medium">
+            android:padding="@dimen/padding_medium" />
 
-            <TextView
-                android:id="@+id/tv_status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:lineSpacingExtra="@dimen/padding_small"
-                android:textColor="@color/colorOnBackground"
-                android:textSize="@dimen/text_size_normal" />
+    </ScrollView>
 
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_small"
-            android:text="@string/closed_phone_setup_title"
-            android:textColor="@color/colorSecondary"
-            android:textSize="@dimen/text_size_small"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/btn_default_sms"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_small"
-            android:background="@drawable/button_focusable_bg"
-            android:minHeight="@dimen/compose_button_size"
-            android:text="@string/choose_default_sms"
-            android:textAllCaps="false"
-            android:textColor="@color/colorOnBackground" />
-
-        <Button
-            android:id="@+id/btn_battery"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_small"
-            android:background="@drawable/button_focusable_bg"
-            android:minHeight="@dimen/compose_button_size"
-            android:text="@string/open_battery_settings"
-            android:textAllCaps="false"
-            android:textColor="@color/colorOnBackground" />
-
-        <Button
-            android:id="@+id/btn_notifications"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_small"
-            android:background="@drawable/button_focusable_bg"
-            android:minHeight="@dimen/compose_button_size"
-            android:text="@string/open_notification_settings"
-            android:textAllCaps="false"
-            android:textColor="@color/colorOnBackground" />
-
-        <Button
-            android:id="@+id/btn_cover_preview"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_large"
-            android:background="@drawable/button_focusable_bg"
-            android:minHeight="@dimen/compose_button_size"
-            android:text="@string/preview_cover_alert"
-            android:textAllCaps="false"
-            android:textColor="@color/colorOnBackground" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/padding_small"
-            android:text="@string/closed_phone_tips_title"
-            android:textColor="@color/colorSecondary"
-            android:textSize="@dimen/text_size_small"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingExtra="@dimen/padding_small"
-            android:text="@string/closed_phone_instructions"
-            android:textColor="@color/text_secondary"
-            android:textSize="@dimen/text_size_normal" />
-
-    </LinearLayout>
-</ScrollView>
+</LinearLayout>

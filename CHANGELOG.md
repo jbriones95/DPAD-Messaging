@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The closed-phone messaging screen now uses the same section rows as Settings: four focusable rows show each status and open its setting. The tips section was removed.
+
 ## 0.5.21
 
 - Long conversations keep the history you have already scrolled through. Returning from the inbox shows it instantly and refreshes only the newest messages, instead of resetting to the first page.

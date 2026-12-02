@@ -339,18 +339,12 @@
     <!-- dumber.chat -->
     <string name="closed_phone_messaging">Nachrichten bei geschlossenem Telefon</string>
     <string name="closed_phone_summary">Standard-App, Akku, Benachrichtigungen und Kyocera Außendisplay</string>
-    <string name="closed_phone_status">Standard-SMS-App: %1$s\nAkkuoptimierung: %2$s\nBenachrichtigungen: %3$s\nKyocera Außendisplay: %4$s</string>
     <string name="battery_unrestricted">Nicht eingeschränkt</string>
     <string name="battery_optimized">Optimiert</string>
     <string name="cover_available">Verfügbar</string>
     <string name="cover_unavailable">Nicht verfügbar</string>
-    <string name="choose_default_sms">Standard-SMS-App auswählen</string>
-    <string name="open_battery_settings">Einstellungen zur Akkuoptimierung</string>
-    <string name="open_notification_settings">Benachrichtigungseinstellungen</string>
-    <string name="preview_cover_alert">Außendisplay-Hinweis testen</string>
     <string name="cover_alert_preview">DPAD SMS: Außendisplay-Hinweise funktionieren</string>
     <string name="cover_alert_sent">Außendisplay-Hinweis gesendet</string>
-    <string name="closed_phone_instructions">1. DPAD SMS als Standard-SMS-App eingestellt lassen.\n2. Das neueste Kyocera Software-Update installieren.\n3. Beim DuraXV Extreme/E4810 und Extreme+/E4811 den Eco-Modus ausschalten.\n4. Die App möglichst mit CLR/Zurück statt END verlassen.\n5. Wenn Nachrichten ankommen, aber außen kein Hinweis erscheint, auf einem unterstützten Kyocera-Modell „Außendisplay-Hinweis testen“ wählen.</string>
     <string name="settings_unavailable">Dieser Einstellungsbildschirm ist auf diesem Telefon nicht verfügbar.</string>
     <string name="dumber_encrypted">verschlüsselt</string>
     <string name="dumber_status_encrypted">Ende-zu-Ende-verschlüsselt</string>
@@ -376,5 +370,8 @@
     <string name="mms_empty_hidden">Leere Nachricht ausgeblendet.</string>
     <string name="closed_phone_status_title">Status</string>
     <string name="closed_phone_setup_title">Einrichtung</string>
-    <string name="closed_phone_tips_title">Hinweise</string>
+    <string name="closed_phone_default_app">Standard-SMS-App</string>
+    <string name="closed_phone_battery">Akkuoptimierung</string>
+    <string name="closed_phone_notifications">Benachrichtigungen</string>
+    <string name="closed_phone_cover">Außendisplay-Hinweise</string>
 </resources>

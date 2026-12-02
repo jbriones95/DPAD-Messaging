@@ -4,15 +4,19 @@ import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.provider.Telephony
+import android.view.Gravity
+import android.view.KeyEvent
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.dpad.messaging.App
 import com.dpad.messaging.R
 import com.dpad.messaging.databinding.ActivityBackgroundMessagingBinding
@@ -22,6 +26,9 @@ import com.dpad.messaging.helpers.ThemeManager
 class BackgroundMessagingActivity : BaseActivity() {
 
     private lateinit var binding: ActivityBackgroundMessagingBinding
+    private var paddingH = 0
+    private var paddingV = 0
+    private var rowMinH = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,35 +36,21 @@ class BackgroundMessagingActivity : BaseActivity() {
         binding = ActivityBackgroundMessagingBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        listOf(binding.btnDefaultSms, binding.btnBattery, binding.btnNotifications, binding.btnCoverPreview)
-            .forEach { button ->
-                button.setTextColor(
-                    ThemeManager.focusAwareTextColor(
-                        this,
-                        ContextCompat.getColor(this, R.color.colorOnBackground)
-                    )
-                )
-            }
-
-        binding.btnDefaultSms.setOnClickListener { openDefaultSmsSettings() }
-        binding.btnBattery.setOnClickListener { openSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-        binding.btnNotifications.setOnClickListener { openNotificationSettings() }
-        binding.btnCoverPreview.setOnClickListener {
-            CoverScreenNotifier.notify(
-                this,
-                2_000_000_002,
-                getString(R.string.cover_alert_preview)
-            )
-            Toast.makeText(this, R.string.cover_alert_sent, Toast.LENGTH_SHORT).show()
-        }
+        paddingH = resources.getDimensionPixelSize(R.dimen.padding_medium)
+        paddingV = resources.getDimensionPixelSize(R.dimen.padding_small)
+        rowMinH = resources.getDimensionPixelSize(R.dimen.conversation_item_height)
+        binding.btnBack.setOnClickListener { finish() }
     }
 
     override fun onResume() {
         super.onResume()
-        updateStatus()
+        buildRows()
     }
 
-    private fun updateStatus() {
+    private fun buildRows() {
+        val container = binding.rowsContainer
+        container.removeAllViews()
+
         val defaultSms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
         } else {
@@ -72,14 +65,138 @@ class BackgroundMessagingActivity : BaseActivity() {
                     ?.importance != NotificationManager.IMPORTANCE_NONE)
         val coverAvailable = CoverScreenNotifier.isAvailable(this)
 
-        binding.tvStatus.text = getString(
-            R.string.closed_phone_status,
-            getString(if (defaultSms) R.string.yes else R.string.no),
-            getString(if (unrestricted) R.string.battery_unrestricted else R.string.battery_optimized),
-            getString(if (notifications) R.string.yes else R.string.no),
+        sectionHeader(container, getString(R.string.closed_phone_status_title))
+        statusRow(
+            container,
+            getString(R.string.closed_phone_default_app),
+            getString(if (defaultSms) R.string.yes else R.string.no)
+        ) { openDefaultSmsSettings() }
+        statusRow(
+            container,
+            getString(R.string.closed_phone_battery),
+            getString(if (unrestricted) R.string.battery_unrestricted else R.string.battery_optimized)
+        ) { openSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        statusRow(
+            container,
+            getString(R.string.closed_phone_notifications),
+            getString(if (notifications) R.string.yes else R.string.no)
+        ) { openNotificationSettings() }
+        statusRow(
+            container,
+            getString(R.string.closed_phone_cover),
             getString(if (coverAvailable) R.string.cover_available else R.string.cover_unavailable)
+        ) {
+            if (coverAvailable) {
+                CoverScreenNotifier.notify(
+                    this,
+                    2_000_000_002,
+                    getString(R.string.cover_alert_preview)
+                )
+                Toast.makeText(this, R.string.cover_alert_sent, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, R.string.cover_unavailable, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun sectionHeader(container: LinearLayout, text: String) {
+        val view = TextView(this).apply {
+            this.text = text.uppercase()
+            includeFontPadding = false
+            setTextColor(ThemeManager.accentColor(this@BackgroundMessagingActivity))
+            setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_PX,
+                resources.getDimension(R.dimen.text_size_small)
+            )
+            setPadding(paddingH, paddingV * 3, paddingH, paddingV)
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
+        container.addView(view)
+    }
+
+    private fun statusRow(
+        container: LinearLayout,
+        label: String,
+        summary: String,
+        onClick: () -> Unit
+    ) {
+        val textColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        textColumn.addView(TextView(this).apply {
+            text = label
+            includeFontPadding = false
+            setTextColor(stateTextColors(R.color.text_primary))
+            setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_PX,
+                resources.getDimension(R.dimen.text_size_normal)
+            )
+        })
+        textColumn.addView(TextView(this).apply {
+            text = summary
+            includeFontPadding = false
+            setTextColor(stateTextColors(R.color.text_secondary))
+            setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_PX,
+                resources.getDimension(R.dimen.text_size_small)
+            )
+        })
+
+        val chevron = TextView(this).apply {
+            text = "›"
+            includeFontPadding = false
+            setTextColor(accentStateTextColors())
+            setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_PX,
+                resources.getDimension(R.dimen.text_size_large)
+            )
+            isFocusable = false
+        }
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = rowMinH
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isClickable = true
+            setBackgroundResource(R.drawable.item_focusable_bg)
+            setPadding(paddingH, paddingV, paddingH, paddingV)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            addView(textColumn)
+            addView(chevron)
+            setOnClickListener { onClick() }
+            setOnKeyListener { _, keyCode, event ->
+                if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) &&
+                    event.action == KeyEvent.ACTION_DOWN
+                ) {
+                    performClick()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        container.addView(row)
+    }
+
+    private fun stateTextColors(defaultColor: Int): ColorStateList {
+        return ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(getColor(R.color.focus_content), getColor(defaultColor))
         )
-        binding.btnCoverPreview.isEnabled = coverAvailable
+    }
+
+    private fun accentStateTextColors(): ColorStateList {
+        return ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(getColor(R.color.focus_content), getColor(R.color.colorOnBackground))
+        )
     }
 
     private fun openDefaultSmsSettings() {
