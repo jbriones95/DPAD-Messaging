@@ -1,0 +1,1 @@
+The closed-phone messaging screen now uses the same row style as Settings. Four focusable rows show the status and open the related setting: default SMS app, battery optimization, notifications, and cover-screen alerts. The tips section was removed.

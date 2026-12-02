@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.22
 
 - The closed-phone messaging screen now uses the same section rows as Settings: four focusable rows show each status and open its setting. The tips section was removed.
 
