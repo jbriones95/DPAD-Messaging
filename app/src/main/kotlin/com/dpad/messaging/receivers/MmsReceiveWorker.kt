@@ -91,8 +91,11 @@ class MmsReceiveWorker(
         }
 
         MmsPartCache.remove(msgId)
-        if (!MmsHelper.hasDisplayableContent(applicationContext, msgId, row.subject)) {
-            // A carrier read receipt or delivery notice has no parts. Hide it.
+        if (!MmsHelper.hasDisplayableContent(applicationContext, msgId, row.subject) &&
+            MmsHelper.hasMmsParts(applicationContext, msgId) == false
+        ) {
+            // A carrier read receipt or delivery notice definitely has no parts.
+            // Do not delete when the parts query itself failed.
             applicationContext.contentResolver.delete("content://mms/$msgId".toUri(), null, null)
             MessageCache.invalidate(row.threadId)
             refresh(row.threadId)

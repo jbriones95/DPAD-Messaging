@@ -8,15 +8,15 @@ DPAD Messaging is a community project, and translations are welcome. The app shi
 
 | Language | Folder | Status |
 | --- | --- | --- |
-| English | `app/src/main/res/values/` | Source of truth (343 strings) |
-| German | `app/src/main/res/values-de/` | Complete (343/343) |
-| Spanish | `app/src/main/res/values-es/` | Complete (343/343) |
+| English | `app/src/main/res/values/` | Source of truth (345 strings) |
+| German | `app/src/main/res/values-de/` | Complete (345/345) |
+| Spanish | `app/src/main/res/values-es/` | Complete (345/345) |
 
 German and Spanish are complete. More languages are welcome — [open an issue](https://github.com/jbriones95/DPAD-Messaging/issues/new?template=translation.yml) to start one.
 
 ## What needs translating
 
-All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **343 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
+All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **345 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
 
 ## How to contribute
 
@@ -513,8 +513,10 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `closed_phone_battery` | Battery optimization | — |
 | `closed_phone_notifications` | Notifications | — |
 | `closed_phone_cover` | Cover-screen alerts | — |
+| `view_full_message` | View full message | — |
+| `mms_download_unavailable` | This message has no downloadable content. | — |
 
-<!-- 343 strings -->
+<!-- 345 strings -->
 
 ## Keeping this list current
 

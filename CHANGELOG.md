@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Long messages can be read in full from the message menu: hold OK on the message and choose **View full message**. The dialog scrolls with the D-pad.
+- Empty-MMS cleanup is safer: a real MMS is no longer deleted when the provider fails to return its parts.
+
 ## 0.5.22
 
 - The closed-phone messaging screen now uses the same section rows as Settings: four focusable rows show each status and open its setting. The tips section was removed.

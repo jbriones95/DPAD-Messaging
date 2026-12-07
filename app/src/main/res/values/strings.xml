@@ -373,4 +373,6 @@
     <string name="closed_phone_battery">Battery optimization</string>
     <string name="closed_phone_notifications">Notifications</string>
     <string name="closed_phone_cover">Cover-screen alerts</string>
+    <string name="view_full_message">View full message</string>
+    <string name="mms_download_unavailable">This message has no downloadable content.</string>
 </resources>

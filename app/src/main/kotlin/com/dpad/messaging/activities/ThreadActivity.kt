@@ -27,10 +27,13 @@ import android.speech.RecognizerIntent
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.text.Editable
+import android.text.method.ScrollingMovementMethod
 import android.text.TextWatcher
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -2029,7 +2032,14 @@ class ThreadActivity : BaseActivity() {
             return
         }
 
-        // Nothing downloadable: an empty carrier receipt/notice. Hide it.
+        // Only delete when the parts query succeeded and found nothing. A failed
+        // query must not remove a real MMS.
+        if (MmsHelper.hasMmsParts(this, message.id) != false) {
+            android.widget.Toast.makeText(
+                this, R.string.mms_download_unavailable, android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         runCatching { contentResolver.delete(Uri.parse("content://mms/${message.id}"), null, null) }
         MessageCache.invalidate(threadId)
         loadMessages()
@@ -2068,6 +2078,7 @@ class ThreadActivity : BaseActivity() {
                 if (myReaction != null) add(getString(R.string.remove_reaction))
             }
             if (reactions.isNotEmpty()) add(getString(R.string.view_reactions))
+            if (message.body.isNotBlank()) add(getString(R.string.view_full_message))
             add(getString(R.string.copy_text))
             if (attachments.isNotEmpty()) {
                 add(getString(R.string.save_attachments))
@@ -2092,6 +2103,7 @@ class ThreadActivity : BaseActivity() {
                         sendReaction(message, attachments, it.emoji, remove = true)
                     }
                     getString(R.string.view_reactions) -> showReactions(reactions)
+                    getString(R.string.view_full_message) -> showFullMessage(message.body)
                     getString(R.string.copy_text) -> copyMessageText(message.body)
                     getString(R.string.save_attachments) -> saveMmsAttachments(attachments)
                     getString(R.string.share_attachment) -> chooseAttachment(attachments, ::shareAttachment)
@@ -2197,6 +2209,31 @@ class ThreadActivity : BaseActivity() {
                 showSendNotStartedFeedback()
             }
         }
+    }
+
+    /** Shows the complete text of a message that is taller than its bubble. */
+    private fun showFullMessage(body: String) {
+        val padding = (16 * resources.displayMetrics.density).toInt()
+        val text = TextView(this).apply {
+            text = body
+            setTextColor(getColor(R.color.text_primary))
+            setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_PX,
+                resources.getDimension(R.dimen.text_size_normal)
+            )
+            setPadding(padding, padding, padding, padding)
+            movementMethod = ScrollingMovementMethod.getInstance()
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        val scroll = ScrollView(this).apply { addView(text) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.view_full_message)
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok, null)
+            .create()
+        dialog.setOnShowListener { text.requestFocus() }
+        dialog.show()
     }
 
     /** Reactions currently shown on [message]'s bubble. */

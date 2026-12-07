@@ -61,6 +61,22 @@ object MmsHelper {
     }
 
     /**
+     * Whether the parts table has rows. Null means the query failed, so callers
+     * must not treat the message as empty.
+     */
+    fun hasMmsParts(context: Context, msgId: Long): Boolean? = try {
+        context.contentResolver.query(
+            Uri.parse("content://mms/$msgId/part"),
+            arrayOf("_id"),
+            null,
+            null,
+            null
+        )?.use { it.count > 0 }
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
      * True when the downloaded MMS has anything worth showing. Empty final rows
      * are usually carrier read receipts or delivery notices.
      */
