@@ -1,0 +1,3 @@
+Long messages can now be read in full. Hold OK on a message and choose "View full message" to open a scrollable view that works with the D-pad.
+
+Empty-MMS cleanup is safer: a real MMS is no longer deleted when the phone fails to return its parts.

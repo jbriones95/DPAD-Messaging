@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.23
 
 - Long messages can be read in full from the message menu: hold OK on the message and choose **View full message**. The dialog scrolls with the D-pad.
 - Empty-MMS cleanup is safer: a real MMS is no longer deleted when the provider fails to return its parts.
