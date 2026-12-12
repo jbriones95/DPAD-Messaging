@@ -1,0 +1,5 @@
+Bug-fix release.
+
+Messages with links are fully navigable again, long SMS texts send as multipart SMS with correct sent/delivery status, failed messages retry on OK, and scheduled messages missed while the phone was off now send late.
+
+Also fixes backup restore, conversation rename, drafts, notification-reply SIM routing, MMS download/receipt handling, and several dumber.chat delivery and reconnect issues.

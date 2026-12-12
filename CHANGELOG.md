@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.24
 
 - Messages containing links or phone numbers are fully navigable again: the context menu, bubble focus highlight and long-press work, and long messages scroll line by line past hyperlinks.
 - Long SMS texts are sent as multipart SMS instead of being converted to MMS, and multipart sent/delivery status waits for every part.
@@ -15,7 +15,7 @@
 - Updates: experimental opt-out works from experimental builds, downloaded APKs are checked against the installed signing key, and the updater sees experimental assets beyond the first 100.
 - The database downgrade path no longer bricks the app, and the historical 3→4 migration now creates the correct table.
 
-## Unreleased
+## 0.5.24
 
 - Long messages scroll line by line with Up/Down on the D-pad. A hyperlink becomes selectable when it scrolls into view, and scrolling continues past it to the end of the message.
 
