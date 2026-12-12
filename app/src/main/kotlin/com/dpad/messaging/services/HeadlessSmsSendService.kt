@@ -26,6 +26,8 @@ class HeadlessSmsSendService : Service() {
             AppCoroutineScopes.io.launch {
                 try {
                     handleRespondViaMessage(intent)
+                } catch (e: Exception) {
+                    android.util.Log.w("DPAD_MSG", "HeadlessSmsSendService: reply failed", e)
                 } finally {
                     stopSelf(startId)
                 }

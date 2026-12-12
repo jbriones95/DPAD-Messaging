@@ -172,6 +172,7 @@ object LegacyUnifiedMessageSender : UnifiedMessageSender {
         // MDM outgoing filter — entire fanout aborts if any recipient is blocked.
         if (OutgoingFilter.checkAndRecord(context, recipients, null).isNotEmpty()) return
 
+        var allStarted = recipients.isNotEmpty()
         for (recipient in recipients) {
             val recipientThreadId = try {
                 Telephony.Threads.getOrCreateThreadId(context, recipient)
@@ -180,13 +181,14 @@ object LegacyUnifiedMessageSender : UnifiedMessageSender {
                 fallbackThreadId
             }
 
-            SmsSender.send(
+            val started = SmsSender.send(
                 context = context,
                 phoneNumber = recipient,
                 body = body,
                 threadId = recipientThreadId,
                 subscriptionId = subscriptionId
             )
+            if (!started) allStarted = false
         }
 
         if (fallbackThreadId > 0 && recipients.isNotEmpty()) {
@@ -196,7 +198,10 @@ object LegacyUnifiedMessageSender : UnifiedMessageSender {
                     ContentValues().apply {
                         put(Telephony.Sms.ADDRESS, recipients.joinToString("|"))
                         put(Telephony.Sms.BODY, body)
-                        put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+                        put(
+                            Telephony.Sms.TYPE,
+                            if (allStarted) Telephony.Sms.MESSAGE_TYPE_SENT else Telephony.Sms.MESSAGE_TYPE_FAILED
+                        )
                         put(Telephony.Sms.THREAD_ID, fallbackThreadId)
                         put(Telephony.Sms.DATE, System.currentTimeMillis())
                         put(Telephony.Sms.DATE_SENT, System.currentTimeMillis())
@@ -234,7 +239,10 @@ object LibraryUnifiedMessageSender : UnifiedMessageSender {
             // Transaction.settings is shared with the MMS WAP-push receiver.
             // Keep platform MMS receive enabled even when this transaction sends SMS.
             setUseSystemSending(true)
-            setGroup(false)
+            // Transaction.settings is static and also read by the MMS receiver,
+            // so keep group=true there; this sender is always single-recipient.
+            setGroup(true)
+            setSendLongAsMms(false)
             setDeliveryReports(Prefs.get().deliveryReports)
             if (subscriptionId >= 0) setSubscriptionId(subscriptionId)
         }
@@ -327,7 +335,13 @@ object DumberUnifiedMessageSender : UnifiedMessageSender {
         get() = if (Prefs.get().useLibrarySmsSending) LibraryUnifiedMessageSender else LegacyUnifiedMessageSender
     override suspend fun sendSms(context: Context, phoneNumber: String, body: String, threadId: Long, subscriptionId: Int, scheduledMessageId: Long?): Boolean {
         if (OutgoingFilter.checkAndRecord(context,listOf(phoneNumber),scheduledMessageId).isNotEmpty()) return false
-        if (com.dpad.messaging.dumber.DumberDelivery.send(context, phoneNumber, body, threadId, subscriptionId, scheduledMessageId)) return true
+        val handled = runCatching {
+            com.dpad.messaging.dumber.DumberDelivery.send(context, phoneNumber, body, threadId, subscriptionId, scheduledMessageId)
+        }.onFailure { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            Log.w("DPAD_MSG", "Dumber delivery failed, falling back to carrier SMS", error)
+        }.getOrDefault(false)
+        if (handled) return true
         return carrier.sendSms(context,phoneNumber,body,threadId,subscriptionId,scheduledMessageId)
     }
     override suspend fun sendMms(context: Context, recipients: List<String>, body: String, attachmentUri: Uri?, attachmentUris: List<Uri>, threadId: Long, subscriptionId: Int, scheduledMessageId: Long?) = carrier.sendMms(context,recipients,body,attachmentUri,attachmentUris,threadId,subscriptionId,scheduledMessageId)

@@ -78,14 +78,6 @@ class SmsStatusDeliveredReceiver : BroadcastReceiver() {
                 if (msgId > 0 && aggregate.shouldFinalize) {
                     val finalStatus = if (aggregate.isSuccess) Message.STATUS_COMPLETE else Message.STATUS_FAILED
                     SmsSender.updateMessageStatus(context, msgId, finalStatus)
-                    if (finalStatus == Message.STATUS_COMPLETE) {
-                        context.contentResolver.update(
-                            Telephony.Sms.CONTENT_URI,
-                            ContentValues().apply { put(Telephony.Sms.DATE_SENT, System.currentTimeMillis()) },
-                            "_id = ?",
-                            arrayOf(msgId.toString())
-                        )
-                    }
                 }
 
                 if (threadId > 0) EventBus.getDefault().post(RefreshMessages(threadId))

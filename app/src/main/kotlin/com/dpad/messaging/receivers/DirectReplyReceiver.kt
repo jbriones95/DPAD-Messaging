@@ -39,18 +39,22 @@ class DirectReplyReceiver : BroadcastReceiver() {
         AppCoroutineScopes.io.launch {
             var sendSucceeded = false
             try {
-                MessageSenders.unified.sendSms(
+                sendSucceeded = MessageSenders.unified.sendSms(
                     context = context,
                     phoneNumber = phoneNumber,
                     body = replyText,
-                    threadId = threadId
+                    threadId = threadId,
+                    subscriptionId = intent.getIntExtra(NotificationHelper.EXTRA_SUBSCRIPTION_ID, -1)
                 )
-                sendSucceeded = true
-                App.get().database.messagesDao().markThreadRead(threadId)
-                App.get().database.conversationsDao().markAsRead(threadId)
-                context.markThreadAsReadInTelephony(threadId)
-                EventBus.getDefault().post(RefreshMessages(threadId))
-                EventBus.getDefault().post(RefreshConversations())
+                if (sendSucceeded) {
+                    App.get().database.messagesDao().markThreadRead(threadId)
+                    App.get().database.conversationsDao().markAsRead(threadId)
+                    context.markThreadAsReadInTelephony(threadId)
+                    EventBus.getDefault().post(RefreshMessages(threadId))
+                    EventBus.getDefault().post(RefreshConversations())
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("DPAD_MSG", "DirectReplyReceiver: inline reply failed", e)
             } finally {
                 if (sendSucceeded && notifId != -1) {
                     NotificationHelper.cancelNotification(context, notifId)

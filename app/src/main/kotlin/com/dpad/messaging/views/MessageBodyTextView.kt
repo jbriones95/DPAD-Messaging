@@ -34,6 +34,8 @@ class MessageBodyTextView @JvmOverloads constructor(
         isScrollbarFadingEnabled = false
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         linksClickable = true
+        isFocusable = false
+        isFocusableInTouchMode = false
         // LinkMovementMethod handles taps, but its key handling swallows D-pad
         // arrows (it moves the text selection instead). Let those keys reach
         // the message list; onKeyDown below still activates links with OK.
@@ -68,31 +70,32 @@ class MessageBodyTextView @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        val hasLinks = (text as? Spannable)
-            ?.getSpans(0, text.length, ClickableSpan::class.java)
-            ?.isNotEmpty() == true
-        val scrollable = (layout?.height ?: 0) > height
-        val focusable = hasLinks || scrollable
-        if (isFocusable != focusable) {
-            isFocusable = focusable
-            isFocusableInTouchMode = focusable
+        if (hasWindowFocus()) selectVisibleLink()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        handleDpadKeyDown(keyCode) || super.onKeyDown(keyCode, event)
+
+    /**
+     * Handles arrow/OK keys for the focused bubble. Up/Down scroll one line and
+     * return false at the edges so focus can leave the message; OK activates a
+     * visible link and returns false otherwise so the bubble click can run.
+     */
+    fun handleDpadKeyDown(keyCode: Int): Boolean {
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> scrollByLine(-1)
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> scrollByLine(1)
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER -> activateVisibleLink()
+            else -> false
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
-        when (keyCode) {
-            android.view.KeyEvent.KEYCODE_DPAD_UP -> if (scrollByLine(-1)) return true
-            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (scrollByLine(1)) return true
-            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
-            android.view.KeyEvent.KEYCODE_ENTER -> {
-                val link = visibleLink()
-                if (link != null) {
-                    link.onClick(this)
-                    return true
-                }
-            }
-        }
-        return super.onKeyDown(keyCode, event)
+    /** Opens the link currently visible in the bubble, if there is one. */
+    fun activateVisibleLink(): Boolean {
+        val link = visibleLink() ?: return false
+        link.onClick(this)
+        return true
     }
 
     /** Scrolls a line at a time; false lets focus leave the message at the edge. */
@@ -151,10 +154,8 @@ class MessageBodyTextView @JvmOverloads constructor(
                 }
             }, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        val hasLinks = text.getSpans(0, text.length, ClickableSpan::class.java).isNotEmpty()
-        isFocusable = hasLinks
-        isFocusableInTouchMode = hasLinks
-        post { requestLayout() }
+        isFocusable = false
+        isFocusableInTouchMode = false
     }
 
     private fun showPhoneActions(number: String) {

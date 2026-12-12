@@ -544,18 +544,45 @@ class ThreadActivity : BaseActivity() {
                     if (lm.findFirstVisibleItemPosition() <= 10) loadOlderMessages()
                 }
             })
-            // D-Pad DOWN from last message → compose bar
+            // D-Pad DOWN from last message → preview bar (if shown), then compose
             onBottomEdgeReached = {
-                binding.etMessage.requestFocus()
+                if (binding.attachmentPreviewBar.visibility == View.VISIBLE) {
+                    binding.btnRemoveAttachment.requestFocus()
+                } else {
+                    binding.etMessage.requestFocus()
+                }
             }
         }
     }
 
     private fun setupComposeBar() {
         // UP from the compose area returns to the newest message above it.
+        binding.etMessage.onDpadUp = {
+            when {
+                binding.dumberStatus.visibility == View.VISIBLE -> {
+                    binding.dumberStatus.requestFocus(); true
+                }
+                binding.dumberPending.visibility == View.VISIBLE -> {
+                    binding.dumberPending.requestFocus(); true
+                }
+                binding.attachmentPreviewBar.visibility == View.VISIBLE -> {
+                    binding.btnRemoveAttachment.requestFocus(); true
+                }
+                else -> {
+                    if (threadAdapter.itemCount > 0) binding.rvMessages.focusLastItem()
+                    else binding.btnBack.requestFocus()
+                    true
+                }
+            }
+        }
         val goUpFromCompose = {
-            if (threadAdapter.itemCount > 0) binding.rvMessages.focusLastItem()
-            else binding.btnBack.requestFocus()
+            if (binding.attachmentPreviewBar.visibility == View.VISIBLE) {
+                binding.btnRemoveAttachment.requestFocus()
+            } else if (threadAdapter.itemCount > 0) {
+                binding.rvMessages.focusLastItem()
+            } else {
+                binding.btnBack.requestFocus()
+            }
         }
         for (button in listOf(binding.dumberStatus, binding.dumberPending)) {
             button.setOnKeyListener { _, keyCode, event ->
@@ -590,7 +617,15 @@ class ThreadActivity : BaseActivity() {
                 }
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                    insertNewLine(); true
+                    when {
+                        binding.etMessage.hasActiveComposition() -> false
+                        Prefs.get().sendOnEnter && !event.isShiftPressed -> {
+                            sendMessage(); true
+                        }
+                        else -> {
+                            insertNewLine(); true
+                        }
+                    }
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -606,9 +641,16 @@ class ThreadActivity : BaseActivity() {
             binding.etMessage.requestFocus(); true
         }
         binding.btnAttach.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN) {
-                goToMessageField()
-            } else false
+            when {
+                keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
+                    goToMessageField()
+                }
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN &&
+                        binding.btnSim.visibility != View.VISIBLE -> {
+                    binding.btnSchedule.requestFocus(); true
+                }
+                else -> false
+            }
         }
         binding.btnVoiceInput.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN) {
@@ -637,6 +679,10 @@ class ThreadActivity : BaseActivity() {
             when {
                 keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
                     goToMessageField()
+                }
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && event.action == KeyEvent.ACTION_DOWN &&
+                        binding.btnSim.visibility != View.VISIBLE -> {
+                    binding.btnAttach.requestFocus(); true
                 }
                 else -> false
             }
@@ -723,8 +769,11 @@ class ThreadActivity : BaseActivity() {
                 App.get().database.draftsDao().getDraft(threadId)
             }
             if (draft != null) {
-                binding.etMessage.setText(draft.body)
-                binding.etMessage.setSelection(draft.body.length)
+                // Never overwrite text the user already typed while loading.
+                if (binding.etMessage.text.isNullOrBlank()) {
+                    binding.etMessage.setText(draft.body)
+                    binding.etMessage.setSelection(draft.body.length)
+                }
                 selectedSubId = draft.subscriptionId
                 val draftUris = parseJsonArray(draft.attachmentUrisJson)
                     .mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
@@ -1282,7 +1331,7 @@ class ThreadActivity : BaseActivity() {
     }
 
     private fun deleteCameraTempFile() {
-        val cameraDir = File(cacheDir, "camera_capture")
+        val cameraDir = File(filesDir, "camera_capture")
         if (cameraDir.isDirectory) {
             cameraDir.listFiles()?.forEach { it.delete() }
         }
@@ -1312,7 +1361,7 @@ class ThreadActivity : BaseActivity() {
     }
 
     private fun launchCameraAttachment() {
-        val imageFile = File(cacheDir, "camera_capture/thread_${threadId}_${System.currentTimeMillis()}.jpg")
+        val imageFile = File(filesDir, "camera_capture/thread_${threadId}_${System.currentTimeMillis()}.jpg")
         imageFile.parentFile?.mkdirs()
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", imageFile)
         pendingCameraUri = uri
@@ -1763,7 +1812,7 @@ class ThreadActivity : BaseActivity() {
     private fun saveDraft() {
         val body = binding.etMessage.text?.toString() ?: ""
         val attachmentUrisJson = JSONArray(pendingAttachmentUris.map { it.toString() }).toString()
-        lifecycleScope.launch(Dispatchers.IO) {
+        com.dpad.messaging.helpers.AppCoroutineScopes.io.launch {
             val dao = App.get().database.draftsDao()
             if (body.isBlank() && pendingAttachmentUris.isEmpty()) {
                 dao.deleteDraft(threadId)
@@ -2007,6 +2056,10 @@ class ThreadActivity : BaseActivity() {
      * on such a bubble starts the deferred download instead of doing nothing.
      */
     private fun handleMessageClick(message: Message) {
+        if (message.type == Message.TYPE_FAILED && !message.isIncoming) {
+            retryMessage(message)
+            return
+        }
         if (!message.isMms || !message.isIncoming) return
         val attachments = runCatching { MmsAttachmentJson.decode(message.attachmentsJson) }
             .getOrDefault(emptyList())

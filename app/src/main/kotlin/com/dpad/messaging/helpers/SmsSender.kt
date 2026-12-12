@@ -64,6 +64,7 @@ object SmsSender {
             put(Telephony.Sms.DATE_SENT, 0L)
             put(Telephony.Sms.READ, 1)
             put(Telephony.Sms.SEEN, 1)
+            if (subscriptionId >= 0) put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
         }
         val msgUri = try {
             context.contentResolver.insert(Telephony.Sms.CONTENT_URI, cv)
@@ -91,6 +92,7 @@ object SmsSender {
                     context,
                     reqCode,
                     Intent(ACTION_SMS_SENT, null, context, SmsStatusSentReceiver::class.java).apply {
+                        data = Uri.parse("content://com.dpadsms/sms-sent/$msgId/0")
                         putExtra(EXTRA_MESSAGE_ID, msgId)
                         putExtra(EXTRA_THREAD_ID, threadId)
                         putExtra(EXTRA_MESSAGE_URI, msgUri?.toString().orEmpty())
@@ -98,13 +100,14 @@ object SmsSender {
                         putExtra(EXTRA_PART_COUNT, partCount)
                         if (scheduledMessageId != null) putExtra(EXTRA_SCHEDULED_MESSAGE_ID, scheduledMessageId)
                     },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 )
                 val deliveredPI: PendingIntent? = if (Prefs.get().deliveryReports) {
                     PendingIntent.getBroadcast(
                         context,
                         reqCode + 1,
                         Intent(ACTION_SMS_DELIVERED, null, context, SmsStatusDeliveredReceiver::class.java).apply {
+                            data = Uri.parse("content://com.dpadsms/sms-delivered/$msgId/0")
                             putExtra(EXTRA_MESSAGE_ID, msgId)
                             putExtra(EXTRA_THREAD_ID, threadId)
                             putExtra(EXTRA_MESSAGE_URI, msgUri?.toString().orEmpty())
@@ -112,7 +115,7 @@ object SmsSender {
                             putExtra(EXTRA_PART_COUNT, partCount)
                             if (scheduledMessageId != null) putExtra(EXTRA_SCHEDULED_MESSAGE_ID, scheduledMessageId)
                         },
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                     )
                 } else null
                 smsManager.sendTextMessage(destination, null, body, sentPI, deliveredPI)
@@ -124,6 +127,7 @@ object SmsSender {
                             context,
                             reqCode + index,
                             Intent(ACTION_SMS_SENT, null, context, SmsStatusSentReceiver::class.java).apply {
+                                data = Uri.parse("content://com.dpadsms/sms-sent/$msgId/$index")
                                 putExtra(EXTRA_MESSAGE_ID, msgId)
                                 putExtra(EXTRA_THREAD_ID, threadId)
                                 putExtra(EXTRA_MESSAGE_URI, msgUri?.toString().orEmpty())
@@ -131,7 +135,7 @@ object SmsSender {
                                 putExtra(EXTRA_PART_COUNT, partCount)
                                 if (scheduledMessageId != null) putExtra(EXTRA_SCHEDULED_MESSAGE_ID, scheduledMessageId)
                             },
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                         )
                     )
                 }
@@ -144,6 +148,7 @@ object SmsSender {
                                     context,
                                     reqCode + 10_000 + index,
                                     Intent(ACTION_SMS_DELIVERED, null, context, SmsStatusDeliveredReceiver::class.java).apply {
+                                        data = Uri.parse("content://com.dpadsms/sms-delivered/$msgId/$index")
                                         putExtra(EXTRA_MESSAGE_ID, msgId)
                                         putExtra(EXTRA_THREAD_ID, threadId)
                                         putExtra(EXTRA_MESSAGE_URI, msgUri?.toString().orEmpty())
@@ -151,7 +156,7 @@ object SmsSender {
                                         putExtra(EXTRA_PART_COUNT, partCount)
                                         if (scheduledMessageId != null) putExtra(EXTRA_SCHEDULED_MESSAGE_ID, scheduledMessageId)
                                     },
-                                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                                 )
                             )
                         }

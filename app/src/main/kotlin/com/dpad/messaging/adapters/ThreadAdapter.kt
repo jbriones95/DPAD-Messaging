@@ -211,8 +211,8 @@ class ThreadAdapter(
             val message = item.message
             binding.tvEncrypted.visibility = if (message.isEncrypted) View.VISIBLE else View.GONE
             binding.tvBody.text = message.body
-            binding.bubbleContainer.isFocusable = !binding.tvBody.isFocusable
-            binding.bubbleContainer.isFocusableInTouchMode = !binding.tvBody.isFocusableInTouchMode
+            binding.bubbleContainer.isFocusable = true
+            binding.bubbleContainer.isFocusableInTouchMode = true
             binding.tvBody.scrollTo(0, 0)
             binding.tvBody.visibility = if (message.body.isBlank()) View.GONE else View.VISIBLE
             binding.tvTime.text = formatTime(message.date)
@@ -256,8 +256,8 @@ class ThreadAdapter(
             val message = item.message
             binding.tvEncrypted.visibility = if (message.isEncrypted) View.VISIBLE else View.GONE
             binding.tvBody.text = message.body
-            binding.bubbleContainer.isFocusable = !binding.tvBody.isFocusable
-            binding.bubbleContainer.isFocusableInTouchMode = !binding.tvBody.isFocusableInTouchMode
+            binding.bubbleContainer.isFocusable = true
+            binding.bubbleContainer.isFocusableInTouchMode = true
             binding.tvBody.scrollTo(0, 0)
             binding.tvBody.visibility = if (message.body.isBlank()) View.GONE else View.VISIBLE
             if (item.edited) {
@@ -343,8 +343,8 @@ class ThreadAdapter(
                 else -> ""
             }
             binding.tvBody.text = bodyText
-            binding.bubbleContainer.isFocusable = !binding.tvBody.isFocusable
-            binding.bubbleContainer.isFocusableInTouchMode = !binding.tvBody.isFocusableInTouchMode
+            binding.bubbleContainer.isFocusable = true
+            binding.bubbleContainer.isFocusableInTouchMode = true
             binding.tvBody.scrollTo(0, 0)
             binding.tvBody.visibility = if (bodyText.isBlank()) View.GONE else View.VISIBLE
             if (message.isScheduled) {
@@ -737,8 +737,8 @@ class ThreadAdapter(
         fun bind(message: Message, @Suppress("UNUSED_PARAMETER") position: Int) {
             binding.tvState.text = messageStateLabel(message) ?: binding.root.context.getString(R.string.message_failed)
             binding.tvBody.text = message.body
-            binding.bubbleContainer.isFocusable = !binding.tvBody.isFocusable
-            binding.bubbleContainer.isFocusableInTouchMode = !binding.tvBody.isFocusableInTouchMode
+            binding.bubbleContainer.isFocusable = true
+            binding.bubbleContainer.isFocusableInTouchMode = true
             binding.tvBody.scrollTo(0, 0)
             binding.tvBody.visibility = if (message.body.isBlank()) View.GONE else View.VISIBLE
             applyMessageFocus(

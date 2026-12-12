@@ -317,7 +317,8 @@ public class Transaction {
 
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags = flags | PendingIntent.FLAG_IMMUTABLE;
+                // The platform fills in delivery-report extras; mutable is required.
+                flags = flags | PendingIntent.FLAG_MUTABLE;
             }
             PendingIntent sentPI = PendingIntent.getBroadcast(context, messageId, sentIntent, flags);
 
@@ -373,14 +374,16 @@ public class Transaction {
                 // send each message part to each recipient attached to message
                 for (String s : textToSend) {
                     ArrayList<String> parts = smsManager.divideMessage(s);
+                    ArrayList<PendingIntent> chunkSent = new ArrayList<PendingIntent>();
+                    ArrayList<PendingIntent> chunkDelivered = new ArrayList<PendingIntent>();
 
                     for (int k = 0; k < parts.size(); k++) {
-                        sPI.add(saveMessage ? sentPI : null);
-                        dPI.add(settings.getDeliveryReports() && saveMessage ? deliveredPI : null);
+                        chunkSent.add(saveMessage ? partPendingIntent(sentIntent, messageId, k, parts.size(), "sent", flags) : null);
+                        chunkDelivered.add(settings.getDeliveryReports() && saveMessage ? partPendingIntent(deliveredIntent, messageId, k, parts.size(), "delivered", flags) : null);
                     }
 
                     Log.v("send_transaction", "sending split message");
-                    smsManager.sendMultipartTextMessage(address, null, parts, sPI, dPI);
+                    smsManager.sendMultipartTextMessage(address, null, parts, chunkSent, chunkDelivered);
                 }
             } else {
                 Log.v("send_transaction", "sending without splitting");
@@ -388,8 +391,8 @@ public class Transaction {
                 ArrayList<String> parts = smsManager.divideMessage(body);
 
                 for (int j = 0; j < parts.size(); j++) {
-                    sPI.add(saveMessage ? sentPI : null);
-                    dPI.add(settings.getDeliveryReports() && saveMessage ? deliveredPI : null);
+                    sPI.add(saveMessage ? partPendingIntent(sentIntent, messageId, j, parts.size(), "sent", flags) : null);
+                    dPI.add(settings.getDeliveryReports() && saveMessage ? partPendingIntent(deliveredIntent, messageId, j, parts.size(), "delivered", flags) : null);
                 }
 
                 if (Utils.isDefaultSmsApp(context)) {
@@ -408,6 +411,16 @@ public class Transaction {
                 }
             }
         }
+    }
+
+    /** One PendingIntent per SMS part, carrying its index/total for aggregation. */
+    private PendingIntent partPendingIntent(Intent base, int messageId, int index, int count, String kind, int flags) {
+        Intent copy = new Intent(base);
+        copy.setData(Uri.parse("content://com.dpadsms/" + kind + "/" + messageId + "/" + index));
+        copy.putExtra("extra_message_id", (long) messageId);
+        copy.putExtra("extra_part_index", index);
+        copy.putExtra("extra_part_count", count);
+        return PendingIntent.getBroadcast(context, messageId, copy, flags);
     }
 
     private void sendMmsMessage(String text, String fromAddress, String[] addresses, Bitmap[] image, String[] imageNames, List<Message.Part> parts, String subject, boolean save, Uri messageUri) throws Exception {
