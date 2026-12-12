@@ -68,7 +68,7 @@ class DumberConversationUi(
             checking -> R.string.dumber_status_checking
             else -> R.string.dumber_status_unknown
         }
-        statusButton.visibility = if (statusText == R.string.dumber_status_encrypted) View.VISIBLE else View.GONE
+        statusButton.visibility = if (eligible()) View.VISIBLE else View.GONE
         val text = activity.getString(statusText)
         statusButton.text = text + (if (eligible()) " · " + DumberAccount.state(activity, owner().orEmpty()).optString("phone") else "")
         statusButton.contentDescription = statusButton.text.toString() + if (reason.isBlank()) "" else ". $reason"

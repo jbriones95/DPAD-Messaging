@@ -223,6 +223,19 @@ impl AddressBook {
             .or_insert_with(|| user.to_owned());
     }
 
+    /// A live incoming sender resolved during sync is registered right now, so
+    /// a stale Unavailable entry for their number no longer applies.
+    pub(crate) fn mark_user_available(&mut self, user: &str) {
+        if let Some(number) = self.phones.get(user).cloned() {
+            if let Some(entry) = self.availability.get_mut(&number) {
+                if entry.state == crate::Availability::Unavailable {
+                    entry.state = crate::Availability::Available;
+                }
+            }
+            self.by_phone.insert(number, user.to_owned());
+        }
+    }
+
     pub(crate) fn remember_session(&mut self, session: &Session) {
         if let Some(number) = session.phone() {
             self.remember_phone(&session.user_id, number);
@@ -677,6 +690,17 @@ impl Client {
             );
             let old_phones = book.phones.clone();
             let contacts_pending = self.resolve_contacts(session, &mut book, users);
+            // Live senders in this batch are registered now; clear stale negatives
+            // for them so replies stay encrypted instead of downgrading to SMS.
+            for (_, _, update) in &batches {
+                if let Some(events) = update["timeline"]["events"].as_array() {
+                    for event in events {
+                        if let Some(sender) = event["sender"].as_str() {
+                            book.mark_user_available(sender);
+                        }
+                    }
+                }
+            }
             // Emit label-only updates when a previous directory failure recovers.
             for (id, stored) in &book.conversations {
                 if !batches.iter().any(|(existing, _, _)| existing == id)

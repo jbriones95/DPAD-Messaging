@@ -243,12 +243,15 @@ impl Client {
         let joined = self.matrix(session, Method::GET, "/joined_rooms", None)?;
         if let Some(rooms) = joined["joined_rooms"].as_array() {
             for id in rooms.iter().filter_map(Value::as_str) {
-                let state = self.matrix(
+                let state = match self.matrix(
                     session,
                     Method::GET,
                     &format!("/rooms/{}/state", segment(id)),
                     None,
-                )?;
+                ) {
+                    Ok(state) => state,
+                    Err(_) => continue,
+                };
                 let Some(events) = state.as_array() else {
                     continue;
                 };

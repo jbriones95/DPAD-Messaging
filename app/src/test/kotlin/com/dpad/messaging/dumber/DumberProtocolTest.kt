@@ -10,6 +10,7 @@ class DumberProtocolTest {
         assertNull(DumberProtocol.verificationCode("Verification code 1234567"))
         assertNull(DumberProtocol.verificationCode("Your code 123456 or 654321"))
         assertNull(DumberProtocol.verificationCode("Call +48534911588 for a code"))
+        assertNull(DumberProtocol.verificationCode("Bank verification code 654321"))
     }
     @Test fun labelsRequireTransportMetadata() {
         assertFalse(DumberProtocol.encryptedMarker(null))

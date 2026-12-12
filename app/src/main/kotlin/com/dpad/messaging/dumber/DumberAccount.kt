@@ -49,9 +49,34 @@ object DumberAccount {
                 cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(data.getString("iv"), Base64.NO_WRAP)))
                 JSONObject(String(cipher.doFinal(Base64.decode(data.getString("data"), Base64.NO_WRAP)), Charsets.UTF_8))
             }
+            migrateLegacyRoot(cached!!)
         }
         return JSONObject(cached.toString())
     }
+
+    /** Pre-merge builds stored one account at the root; move it into `accounts`. */
+    private fun migrateLegacyRoot(root: JSONObject) {
+        if (root.has("accounts")) return
+        val legacy = root.optJSONObject("session") ?: return
+        val accountId = legacy.optString("user_id")
+        if (accountId.isBlank()) return
+        val entry = JSONObject()
+        root.keys().forEach { key ->
+            if (key != "session" && key != "verification" && key != "sim_bindings") {
+                entry.put(key, root.opt(key))
+            }
+        }
+        val session = Session(
+            legacy.toString(),
+            accountId,
+            legacy.optString("device_id"),
+            legacy.optString("phone").takeIf { it.isNotBlank() }
+        )
+        entry.put("session", ChatStorage.encodeSession(session))
+        if (!entry.has("store_name")) entry.put("store_name", "dumber-crypto")
+        root.put("accounts", JSONObject().put(accountId, entry))
+    }
+
     @Synchronized fun update(context: Context, change: (JSONObject) -> Unit) {
         val state = read(context); change(state)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
@@ -105,7 +130,12 @@ object DumberAccount {
                     existing.remove("store_password")
                     existing.remove("since")
                 }
-                existing.put("session", ChatStorage.encodeSession(session)).put("enabled", true).put("connected_at", System.currentTimeMillis())
+                existing.put("session", ChatStorage.encodeSession(session)).put("enabled", true)
+                // Keep the original watermark so messages sent while disconnected
+                // are still delivered on reconnect.
+                if (existing.optLong("connected_at", 0L) <= 0L) {
+                    existing.put("connected_at", System.currentTimeMillis())
+                }
                 existing.remove("sim_removed")
                 existing.remove("sim_choice")
                 existing.remove("logged_out")

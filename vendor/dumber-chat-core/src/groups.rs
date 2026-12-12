@@ -193,17 +193,47 @@ impl Client {
         if let Some(user) = book.by_phone.get(number) {
             return Ok(user.clone());
         }
-        let user = self.lookup_raw(session, number).map_err(|error| {
-            if error.downcast_ref::<crate::HttpFailure>().is_some_and(|e| e.status == 404) {
-                crate::Failure {
-                    kind: crate::ErrorKind::RecipientUnavailable,
-                    message: format!("{number} is not available on dumber.chat. Ask them to activate dumber.chat in Messaging settings."),
-                    retry_after_seconds: None,
-                }.into()
-            } else {
-                error
+        let now = crate::availability::now();
+        let unavailable = |number: &str| -> anyhow::Error {
+            crate::Failure {
+                kind: crate::ErrorKind::RecipientUnavailable,
+                message: format!("{number} is not available on dumber.chat. Ask them to activate dumber.chat in Messaging settings."),
+                retry_after_seconds: None,
+            }.into()
+        };
+        if book.lookup_retry_at > now {
+            bail!("Too many phone lookups. Try again later.");
+        }
+        if let Some(entry) = book.availability.get(number) {
+            let fresh = entry.state == crate::Availability::Unavailable
+                && entry.checked_at.saturating_add(86_400_000) > now;
+            if fresh || entry.retry_at > now {
+                return Err(unavailable(number));
             }
-        })?;
+        }
+        let user = match self.lookup_raw(session, number) {
+            Ok(user) => user,
+            Err(error) => {
+                let failure = error.downcast_ref::<crate::HttpFailure>();
+                match failure.map(|f| f.status) {
+                    Some(404) => {
+                        let entry = book.availability.entry(number.to_owned()).or_default();
+                        entry.state = crate::Availability::Unavailable;
+                        entry.checked_at = now;
+                        entry.revision = entry.revision.saturating_add(1);
+                        crypto.save_addresses(&book)?;
+                        return Err(unavailable(number));
+                    }
+                    Some(429) => {
+                        let wait = failure.and_then(|f| f.retry_after_seconds).unwrap_or(60);
+                        book.lookup_retry_at = now.saturating_add(wait.saturating_mul(1000));
+                        crypto.save_addresses(&book)?;
+                        return Err(error);
+                    }
+                    _ => return Err(error),
+                }
+            }
+        };
         book.remember_phone(&user, number);
         crypto.save_addresses(&book)?;
         Ok(user)

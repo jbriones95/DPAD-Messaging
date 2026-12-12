@@ -82,6 +82,10 @@ object DumberGroups {
             store.metadata(ref,info); store.creationDone(account); changed(); ref
         }
     }
+    /** Drops an unresolved creation draft so a different group can be started. */
+    suspend fun discardCreation(context: Context, account: String) = withContext(Dispatchers.IO) {
+        DumberGroupStore(context).use { it.creationDone(account) }
+    }
     suspend fun action(context: Context, ref: GroupReference, action: Action, value: String = ""): Conversation = withContext(Dispatchers.IO) {
         check(DumberAccount.enabled(context,ref.account)) { "Reconnect the original account" }
         val client = DumberCore.client(context,ref.account)

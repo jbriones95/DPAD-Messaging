@@ -49,12 +49,12 @@ object DumberSubscriptions {
         }.getOrNull()
     }
     fun selected(context: Context, subscription: Int): Sim? {
+        if (subscription < 0 && Build.VERSION.SDK_INT < 24) {
+            // getDefaultSmsSubscriptionId() is API 24+; on API 23 use the first active SIM.
+            return active(context).firstOrNull()
+        }
         val id = if (subscription >= 0) subscription else runCatching {
-            if (Build.VERSION.SDK_INT >= 24) {
-                SubscriptionManager.getDefaultSmsSubscriptionId()
-            } else {
-                SmsManager.getDefaultSmsSubscriptionId()
-            }
+            SubscriptionManager.getDefaultSmsSubscriptionId()
         }.getOrNull()
         return active(context).singleOrNull { it.id == id }
     }

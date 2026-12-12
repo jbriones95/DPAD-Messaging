@@ -19,14 +19,14 @@
     "examples/groups.rs": "d03dcd4067d368269746231913e4241acbd702c578f7b240950bcc9d8aed0ef0",
     "examples/smoke.rs": "2b7d35a61d90313b96aa631b130c82c5ffd3966d8e009de855415870fcb690db",
     "examples/support/mod.rs": "30e08836902ac629d5df77120af032a80dd4f2bb1af43a020b6bab54e20947f2",
-    "src/api.rs": "48df9c414ea2b447b1c6cb5b5c3b0b32274f08b77623c16b4f37866fabc64974",
+    "src/api.rs": "19f59549e25279d1986703b613828d27d8ddc2cc067aee73235e4e22d0ddbf31",
     "src/availability.rs": "a68a4ff327cdc778cced9680f54b2d23cdd589b42f1566cdd3bc2323bac7042f",
     "src/bridge.rs": "daad96281573fbcd1c6f3a2df571028fc489777775060651bfd8882d6873d3ad",
     "src/calls.rs": "eea6a6ab8f63f247e303adc926dfa500568bcce6f000550b586a91b874005663",
     "src/catchup.rs": "65ebc0225ab34c0a9db6cca09e6d0961a0718791cae25ee47d07a2ba71903b9f",
-    "src/encryption.rs": "ac3f20d83d7f8083ea8ecccc99725b6374c8ee5cba7f5005c5a70f54b989cf8f",
-    "src/groups.rs": "c1cf63b721a9b8d781d3daa2e671c6102d53dad3d85c6208cb26c740e3744517",
-    "src/lib.rs": "2e15503af62589295b7353b87c4d3c3913faf31dc5bff9580651c1a68b095a04"
+    "src/encryption.rs": "c2c8231898b630f8f47e00ecfd45757e71a070051f64d76cbcff3f4e43c4b1b9",
+    "src/groups.rs": "b7de7fecbe45afebfb2f57578a3d3f204067f037c5715936d65b83eeab6d7429",
+    "src/lib.rs": "45f2cebadc4ba7890b410faa290e26d7462cde393336b6a7d9042c6fed27b2d3"
   },
   "local_adjustments": [
     "Cargo.lock regenerated offline to include the two existing direct crypto dependencies missing from the upstream crate lock; dependency versions unchanged."

@@ -64,6 +64,7 @@ pub(crate) struct EncryptedClient {
     pub(crate) discovery_lock: Mutex<()>,
     address_cipher: matrix_sdk_store_encryption::StoreCipher,
     password_hash: [u8; 32],
+    access_token_hash: [u8; 32],
 }
 
 pub(crate) fn client(
@@ -85,11 +86,38 @@ pub(crate) fn client(
     );
     let path = root.join(name);
     let mut clients = CLIENTS.get_or_init(Default::default).lock().unwrap();
-    if let Some(client) = clients.get(&path) {
+    let token_hash: [u8; 32] = Sha256::digest(session.access_token.as_bytes()).into();
+    if let Some(client) = clients.get(&path).cloned() {
         if client.password_hash != <[u8; 32]>::from(Sha256::digest(password.as_bytes())) {
             bail!("Incorrect crypto-store password");
         }
-        return Ok(client.clone());
+        if client.access_token_hash == token_hash {
+            return Ok(client.clone());
+        }
+        // Same device, new server-issued session: refresh the SDK session on the
+        // existing client/store instead of returning one with a revoked token.
+        let login: MatrixSession = serde_json::from_value(serde_json::to_value(session)?)?;
+        runtime().block_on(async {
+            client
+                .client
+                .matrix_auth()
+                .restore_session(login, Default::default())
+                .await
+        })?;
+        let refreshed = Arc::new(EncryptedClient {
+            client: client.client.clone(),
+            first_refresh: std::sync::atomic::AtomicBool::new(true),
+            sync_lock: Default::default(),
+            pending: Default::default(),
+            address_lock: Default::default(),
+            typed_sync_lock: Default::default(),
+            discovery_lock: Default::default(),
+            address_cipher: address_cipher(&client.client, password)?,
+            password_hash: client.password_hash,
+            access_token_hash: token_hash,
+        });
+        clients.insert(path.clone(), refreshed.clone());
+        return Ok(refreshed);
     }
     std::fs::create_dir_all(&path)?;
     let sdk = runtime().block_on(async {
@@ -130,6 +158,7 @@ pub(crate) fn client(
         discovery_lock: Default::default(),
         address_cipher,
         password_hash: Sha256::digest(password.as_bytes()).into(),
+        access_token_hash: token_hash,
     });
     clients.insert(path, client.clone());
     Ok(client)
@@ -190,6 +219,7 @@ pub(crate) fn offline_test_client(
         discovery_lock: Default::default(),
         address_cipher,
         password_hash: Sha256::digest(password.as_bytes()).into(),
+        access_token_hash: Sha256::digest(session.access_token.as_bytes()).into(),
     });
     CLIENTS
         .get_or_init(Default::default)
@@ -331,6 +361,8 @@ impl EncryptedClient {
         let id = RoomId::parse(&gap.room)?;
         let result = if let Some(room) = self.client.get_room(&id) {
             if room.state() != matrix_sdk::RoomState::Joined {
+                state.retry_after_ms = now_ms() + 30_000;
+                state.jobs.push_back(gap);
                 self.save_catchup(&state).await?;
                 return Ok(None);
             }

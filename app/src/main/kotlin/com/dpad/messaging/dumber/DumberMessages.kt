@@ -82,17 +82,26 @@ object DumberMessages {
             val cutoff = DumberAccount.state(context, account).getLong("connected_at")
             DumberInbox(context, account).use { queue ->
                 val response = client.sync()
+                // Durably enqueue before any fallible step: the Rust cursor has
+                // already advanced past this batch.
+                for (update in response.conversations) {
+                    update.messages.filter { it.timestampMs >= cutoff }
+                        .forEach { queue.enqueue(update.conversation.id, it) }
+                }
                 if (!DumberAccount.enabled(context, account)) return@withLock
-                val conversations = client.conversations().associateBy { it.id }.toMutableMap()
+                val conversations = runCatching { client.conversations().associateBy { it.id } }
+                    .getOrDefault(emptyMap()).toMutableMap()
                 for(update in response.conversations) {
                     val info = update.conversation
                     val id = info.id
                     conversations[id] = info
                     if(info.kind == ConversationKind.DIRECT && info.membership == Membership.INVITED) {
                         val phone = info.participants.singleOrNull()?.phone
-                        if(phone != null && SmsWhitelistManager.check(context,phone).allowed) client.join(id)
+                        if(phone != null && SmsWhitelistManager.check(context,phone).allowed) {
+                            runCatching { client.join(id) }
+                                .onFailure { e -> android.util.Log.w("DPAD_MSG", "DumberMessages: auto-join failed for $id", e) }
+                        }
                     }
-                    update.messages.filter { it.timestampMs >= cutoff }.forEach { queue.enqueue(id,it) }
                 }
                 // The core's cursor may already have consumed an invitation before
                 // an app update or a local write failure. Reconcile its durable
@@ -108,13 +117,19 @@ object DumberMessages {
                         else -> { queue.done(storedEvent.eventId); continue }
                     }
                     val info = conversations[id] ?: continue
-                    val sender = if(storedEvent.sender.phone == null) info.members.firstOrNull { it.contact.id == storedEvent.sender.id }?.contact ?: storedEvent.sender else storedEvent.sender
+                    val sender = if(storedEvent.sender.phone == null) {
+                        info.members.firstOrNull { it.contact.id == storedEvent.sender.id }?.contact
+                            ?: info.participants.firstOrNull { it.id == storedEvent.sender.id }
+                            ?: storedEvent.sender
+                    } else storedEvent.sender
                     val event = storedEvent.copy(sender=sender)
                     if(info.kind == ConversationKind.GROUP) {
                         if(DumberGroups.received(context,GroupReference(account,id),event)) queue.done(event.eventId)
                         continue
                     }
-                    if(info.kind != ConversationKind.DIRECT) continue
+                    // UNKNOWN rooms (create event unseen / peer left): deliver a 1:1
+                    // message by its sender instead of stranding it forever.
+                    if(info.kind != ConversationKind.DIRECT && !(info.kind == ConversationKind.UNKNOWN && info.participants.size <= 1)) continue
                     val outgoing = sender.id == account
                     val peer = if(outgoing) info.participants.singleOrNull() else sender
                     val phone = peer?.phone ?: continue

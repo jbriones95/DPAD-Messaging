@@ -40,19 +40,33 @@ class DumberSyncService: Service() {
                         var nextStatusCheck = 0L
                         while (isActive && DumberAccount.enabled(this@DumberSyncService, account)) {
                             val sessionToken = DumberAccount.session(this@DumberSyncService, account)?.credentials.orEmpty()
-                            try {
-                                if (System.currentTimeMillis() >= nextStatusCheck) {
+                            var revoked = false
+                            if (System.currentTimeMillis() >= nextStatusCheck) {
+                                try {
                                     DumberCore.client(this@DumberSyncService, account).sessionStatus()
+                                } catch (e: CancellationException) { throw e }
+                                catch (e: ChatException) {
+                                    if (e.kind == ErrorKind.AUTHENTICATION_REQUIRED) {
+                                        DumberAccount.revoked(this@DumberSyncService, account, sessionToken)
+                                        revoked = true
+                                    }
+                                } catch (_: Exception) {
+                                    // Temporary status outage: retry in a minute, but
+                                    // still sync below instead of starving delivery.
+                                } finally {
                                     nextStatusCheck = System.currentTimeMillis() + 60_000
                                 }
+                            }
+                            if (revoked) break
+                            try {
                                 DumberMessages.sync(this@DumberSyncService, account); delay(300)
                             }
                             catch(e: CancellationException) { throw e }
                             catch(e: ChatException) {
                                 if (e.kind == ErrorKind.AUTHENTICATION_REQUIRED) DumberAccount.revoked(this@DumberSyncService, account, sessionToken)
-                                else { nextStatusCheck = 0L; delay(10_000) }
+                                else delay(10_000)
                             }
-                            catch(_: Exception) { nextStatusCheck = 0L; delay(10_000) }
+                            catch(_: Exception) { delay(10_000) }
                         }
                     }
                     delay(1000)

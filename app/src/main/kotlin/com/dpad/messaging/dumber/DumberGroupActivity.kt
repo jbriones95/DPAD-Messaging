@@ -129,6 +129,10 @@ class DumberGroupActivity : BaseActivity() {
                 selectedPhones.clear(); selectedPhones.addAll((0 until list.length()).map { i -> list.getString(i) }); updateParticipantsLabel()
             } }
         }
+        button(form,"Discard unfinished creation") {
+            val account = accounts[picker.selectedItemPosition]
+            perform { DumberGroups.discardCreation(this, account) }
+        }
         form.addView(TextView(this).apply { text = "Create a group now and invite people later, or choose participants above. Members see messages from joining onward. Group texts never use SMS/MMS." })
         button(form,"Create encrypted group") { perform {
             val account = accounts[picker.selectedItemPosition]
@@ -323,5 +327,13 @@ class DumberGroupActivity : BaseActivity() {
         val target = ref ?: return
         startActivity(Intent(this, ConversationDetailsActivity::class.java)
             .putExtra("account", target.account).putExtra("room", target.room))
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+            finish()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 }
