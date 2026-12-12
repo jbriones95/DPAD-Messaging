@@ -27,6 +27,7 @@ object NotificationHelper {
 
     const val REPLY_KEY = "reply_key"
     const val EXTRA_PHONE_NUMBER = "extra_phone_number"
+    const val EXTRA_SUBSCRIPTION_ID = "extra_subscription_id"
     private const val FAILURE_NOTIFICATION_OFFSET = 1_000_000_000
     private const val PENDING_MMS_NOTIFICATION_OFFSET = 2_100_000_000
 
@@ -56,7 +57,8 @@ object NotificationHelper {
         threadId: Long,
         senderName: String,
         phoneNumber: String,
-        body: String
+        body: String,
+        subscriptionId: Int = -1
     ) {
         if (Prefs.get().isThreadMuted(threadId)) return
 
@@ -89,6 +91,7 @@ object NotificationHelper {
                 putExtra(MarkAsReadReceiver.EXTRA_THREAD_ID, threadId)
                 putExtra(MarkAsReadReceiver.EXTRA_NOTIFICATION_ID, notifId)
                 putExtra(EXTRA_PHONE_NUMBER, phoneNumber)
+                if (subscriptionId >= 0) putExtra(EXTRA_SUBSCRIPTION_ID, subscriptionId)
             },
             // MUTABLE is required for RemoteInput on API 31+
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE

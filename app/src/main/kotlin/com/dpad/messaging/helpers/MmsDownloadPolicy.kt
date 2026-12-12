@@ -73,8 +73,11 @@ object MmsDownloadPolicy {
         context.contentResolver.query(
             Uri.parse("content://mms"),
             arrayOf("_id", Telephony.Mms.SUBSCRIPTION_ID),
-            "$COLUMN_MESSAGE_TYPE = ? AND $COLUMN_MESSAGE_BOX = ?",
-            arrayOf(PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND.toString(), "1"),
+            "$COLUMN_MESSAGE_TYPE = ? AND $COLUMN_MESSAGE_BOX = ? AND thread_id != ?",
+            arrayOf(
+                PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND.toString(), "1",
+                Long.MAX_VALUE.toString()
+            ),
             "date ASC"
         )?.use { cursor ->
             while (cursor.moveToNext()) {

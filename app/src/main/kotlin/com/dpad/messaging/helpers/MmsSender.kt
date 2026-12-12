@@ -142,7 +142,10 @@ object MmsSender {
             val bytes = if (isImage) compressImage(context, uri) else readAttachment(context, uri)
             if (bytes == null) {
                 Log.w(TAG, "MmsSender: unable to read attachment from uri=$uri")
-                continue
+                if (scheduledMessageId != null) {
+                    throw IllegalStateException("Scheduled MMS attachment could not be read")
+                }
+                return false
             }
 
             hasImage = hasImage || isImage
@@ -200,6 +203,9 @@ object MmsSender {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 input.readBytes()
             }
+        } catch (e: OutOfMemoryError) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "MmsSender: attachment too large for memory uri=$uri", e)
+            null
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) Log.w(TAG, "MmsSender: readAttachment failed for $uri", e)
             null
@@ -235,8 +241,17 @@ object MmsSender {
 
     private fun compressImage(context: Context, uri: Uri): ByteArray? {
         return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val options = BitmapFactory.Options().apply {
+                var sample = 1
+                while (bounds.outWidth / sample > MAX_IMAGE_WIDTH * 2 ||
+                    bounds.outHeight / sample > MAX_IMAGE_WIDTH * 2
+                ) sample *= 2
+                inSampleSize = sample
+            }
             val original = context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input)
+                BitmapFactory.decodeStream(input, null, options)
             }
             if (original == null) return null
 
@@ -254,6 +269,9 @@ object MmsSender {
             scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             scaled.recycle()
             out.toByteArray()
+        } catch (e: OutOfMemoryError) {
+            if (BuildConfig.DEBUG) Log.w(TAG, "MmsSender: image too large for memory uri=$uri", e)
+            null
         } catch (e: Exception) {
             // If bitmap decode fails (e.g., provider quirk), fall back to raw bytes.
             if (BuildConfig.DEBUG) Log.w(TAG, "MmsSender: compressImage failed, falling back to raw bytes", e)

@@ -25,11 +25,14 @@ object ScheduledMessageIntegrityChecker {
             }
         }
 
-        val graceWindowMillis = 5 * 60 * 1000L
-        val staleCutoff = now - graceWindowMillis
-        val pastDue = dao.getPastDueScheduledMessages(staleCutoff)
+        // Missed while the phone was off (or delayed by Doze): send late by
+        // arming the alarm for now. Only fail if scheduling itself fails.
+        val pastDue = dao.getPastDueScheduledMessages(now)
         pastDue.forEach { message ->
-            failMessage(context, dao, message)
+            val result = ScheduledMessageScheduler.scheduleMessage(context, message.id, now)
+            if (result is ScheduledMessageScheduler.ScheduleResult.Failed) {
+                failMessage(context, dao, message)
+            }
         }
     }
 

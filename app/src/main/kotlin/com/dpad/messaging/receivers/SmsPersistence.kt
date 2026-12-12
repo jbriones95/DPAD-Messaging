@@ -16,6 +16,7 @@ internal object SmsPersistence {
         val inserted: Boolean
     )
 
+    @Synchronized
     fun store(
         context: Context,
         address: String,

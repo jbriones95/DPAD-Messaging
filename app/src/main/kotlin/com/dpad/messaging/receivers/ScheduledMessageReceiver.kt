@@ -44,7 +44,9 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
                     message.copy(
                         type = Message.TYPE_OUTBOX,
                         status = Message.STATUS_PENDING,
-                        dateSent = 0L
+                        dateSent = 0L,
+                        isScheduled = false,
+                        scheduledDate = null
                     )
                 )
 

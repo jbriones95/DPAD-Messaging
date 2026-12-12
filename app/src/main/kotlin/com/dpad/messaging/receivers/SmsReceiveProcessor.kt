@@ -67,7 +67,8 @@ internal object SmsReceiveProcessor {
                 stored.threadId,
                 senderName,
                 address,
-                if (Prefs.get().convertReactions) ReactionParser.displayText(body) else body
+                if (Prefs.get().convertReactions) ReactionParser.displayText(body) else body,
+                subscriptionId
             )
         }
         true

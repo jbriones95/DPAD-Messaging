@@ -243,7 +243,7 @@ public class DownloadRequest extends MmsRequest {
                     TRANSACTION_ID_SELECTION,
                     new String[]{
                             Integer.toString(PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND),
-                            locationUrl
+                            transactionId
                     });
 
             return messageUri;

@@ -3,6 +3,7 @@ package com.dpad.messaging.extensions
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import kotlinx.coroutines.runBlocking
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -131,6 +132,13 @@ fun Context.getConversationsFromTelephony(
     )
 
     val conversations = mutableListOf<Conversation>()
+    val customTitles: Map<Long, String> = runCatching {
+        kotlinx.coroutines.runBlocking {
+            App.get().database.conversationsDao().getAllConversations()
+        }
+            .filter { it.usesCustomTitle && it.title.isNotBlank() }
+            .associate { it.threadId to it.title }
+    }.getOrDefault(emptyMap())
     val ownNumbers = getOwnPhoneNumbers()
     val canonicalAddressCache = hashMapOf<Long, String?>()
     loadCanonicalAddresses(canonicalAddressCache)
@@ -169,10 +177,11 @@ fun Context.getConversationsFromTelephony(
                     }.ifEmpty { allNumbers }  // fallback: keep all if filter removes everything
                     if (phoneNumbers.isEmpty()) continue
 
+                    val customTitle = customTitles[threadId]
                     val isGroup = phoneNumbers.size > 1
                     val primaryPhone = phoneNumbers.first()
                     val contactInfo = if (enrichContacts) contactHelper.resolve(primaryPhone) else null
-                    val title = when {
+                    val title = customTitle ?: when {
                         isGroup -> phoneNumbers.joinToString(", ") {
                             if (enrichContacts) contactHelper.getDisplayName(it) else it
                         }
@@ -368,7 +377,7 @@ suspend fun Context.getMessagesForThread(
                         isMms = false,
                         status = if (idxStatus >= 0) cursor.getInt(idxStatus) else Message.STATUS_NONE,
                         isEncrypted = cursor.getColumnIndex(Telephony.Sms.SERVICE_CENTER).let { index -> index >= 0 && com.dpad.messaging.dumber.DumberProtocol.encryptedMarker(cursor.getString(index)) },
-                        subscriptionId = if (idxSubId >= 0) cursor.getInt(idxSubId) else -1
+                        subscriptionId = if (idxSubId >= 0 && !cursor.isNull(idxSubId)) cursor.getInt(idxSubId) else -1
                     )
                 )
                 loadedSms++
@@ -380,7 +389,7 @@ suspend fun Context.getMessagesForThread(
 
     // ── MMS ──────────────────────────────────────────────────────────────────
     val mmsUri = Uri.parse("content://mms")
-    val mmsProjection = arrayOf("_id", "date", "msg_box", "read", "sub")
+    val mmsProjection = arrayOf("_id", "date", "msg_box", "read", "sub", "m_type", "sub_id")
     val mmsFallbackProjection = arrayOf("_id", "date", "msg_box", "read")
     try {
         val mmsCursor = try {
@@ -407,6 +416,8 @@ suspend fun Context.getMessagesForThread(
             val idxMsgBox = cursor.getColumnIndex("msg_box")
             val idxRead = cursor.getColumnIndex("read")
             val idxSub = cursor.getColumnIndex("sub")
+            val idxMType = cursor.getColumnIndex("m_type")
+            val idxMmsSubId = cursor.getColumnIndex("sub_id")
 
             var loadedMms = 0
             var cursorPosition = 0
@@ -420,6 +431,9 @@ suspend fun Context.getMessagesForThread(
                 val msgBox  = cursor.getInt(idxMsgBox)
                 val read    = if (idxRead >= 0) cursor.getInt(idxRead) == 1 else true
                 val subject = if (idxSub >= 0) cursor.getString(idxSub) ?: "" else ""
+                // Carrier delivery/read-receipt PDUs are bookkeeping, not messages.
+                val mType = if (idxMType >= 0) cursor.getInt(idxMType) else 0
+                if (mType == 0x86 || mType == 0x87 || mType == 0x88) continue
 
                 // MMS msg_box: 1=inbox, 2=sent, 4=outbox, 5=failed
                 val type = when (msgBox) {
@@ -455,6 +469,7 @@ suspend fun Context.getMessagesForThread(
                         senderPhotoUri = contactInfo?.photoUri ?: "",
                         isMms          = true,
                         attachmentsJson = attachmentsJson,
+                        subscriptionId = if (idxMmsSubId >= 0 && !cursor.isNull(idxMmsSubId)) cursor.getInt(idxMmsSubId) else -1,
                         status         = Message.STATUS_NONE
                     )
                 )

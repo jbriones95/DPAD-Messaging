@@ -42,6 +42,10 @@ class RescheduleAlarmsReceiver : BroadcastReceiver() {
                     triggerAtMillis = triggerAt
                 )
             }
+            // Messages due while the phone was off: fire now instead of dropping them.
+            dao.getPastDueScheduledMessages(now).forEach { message ->
+                ScheduledMessageScheduler.scheduleMessage(context, message.id, now)
+            }
         }
     }
 }

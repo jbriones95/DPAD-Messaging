@@ -42,7 +42,8 @@ object SmsMultipartTracker {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val key = "$prefix$messageId"
         val doneKey = "${key}_done"
-        if (prefs.getBoolean(doneKey, false)) {
+        pruneDoneKeys(prefs)
+        if (prefs.contains(doneKey)) {
             return AggregateResult(shouldFinalize = false, isSuccess = false)
         }
         val raw = prefs.getString(key, null)
@@ -64,11 +65,28 @@ object SmsMultipartTracker {
 
         val shouldFinalize = failures > 0 || reported >= total
         return if (shouldFinalize) {
-            prefs.edit().remove(key).putBoolean(doneKey, true).apply()
+            prefs.edit().remove(key).putString(doneKey, System.currentTimeMillis().toString()).commit()
             AggregateResult(shouldFinalize = true, isSuccess = failures == 0)
         } else {
-            prefs.edit().putString(key, "$total|$reported|$failures").apply()
+            prefs.edit().putString(key, "$total|$reported|$failures").commit()
             AggregateResult(shouldFinalize = false, isSuccess = false)
         }
     }
+
+    private fun pruneDoneKeys(prefs: android.content.SharedPreferences) {
+        val cutoff = System.currentTimeMillis() - DONE_RETENTION_MS
+        val editor = prefs.edit()
+        var changed = false
+        prefs.all.forEach { (key, value) ->
+            if (!key.endsWith("_done")) return@forEach
+            val timestamp = (value as? String)?.toLongOrNull()
+            if (timestamp == null || timestamp < cutoff) {
+                editor.remove(key)
+                changed = true
+            }
+        }
+        if (changed) editor.commit()
+    }
+
+    private const val DONE_RETENTION_MS = 7L * 24 * 60 * 60 * 1000
 }

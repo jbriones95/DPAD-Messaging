@@ -124,12 +124,12 @@ class MmsSentReceiver : BroadcastReceiver() {
         }
 
         if (scheduledMessageId > 0L) {
-            AppCoroutineScopes.io.launch {
-                val dao = App.get().database.messagesDao()
-                    val scheduled = dao.getMessage(scheduledMessageId) ?: return@launch
-                    if (isSuccess) {
-                        revokeAttachmentPermissions(context, scheduled.attachmentsJson)
-                        dao.deleteMessage(scheduledMessageId)
+            val dao = App.get().database.messagesDao()
+            val scheduled = dao.getMessage(scheduledMessageId)
+            if (scheduled != null) {
+                if (isSuccess) {
+                    revokeAttachmentPermissions(context, scheduled.attachmentsJson)
+                    dao.deleteMessage(scheduledMessageId)
                 } else {
                     dao.updateMessage(
                         scheduled.copy(

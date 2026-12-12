@@ -80,7 +80,7 @@ public class PushReceiver extends BroadcastReceiver {
     };
 
     static final String[] TRANSACTION_ID_PROJECTION = new String[]{
-            Mms.CONTENT_LOCATION,
+            Mms.TRANSACTION_ID,
             Mms.LOCKED
     };
 
