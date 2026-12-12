@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Long messages scroll line by line with Up/Down on the D-pad. A hyperlink becomes selectable when it scrolls into view, and scrolling continues past it to the end of the message.
+
 ## 0.5.23
 
 - Long messages can be read in full from the message menu: hold OK on the message and choose **View full message**. The dialog scrolls with the D-pad.

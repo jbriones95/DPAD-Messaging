@@ -55,35 +55,79 @@ class MessageBodyTextView @JvmOverloads constructor(
 
     override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(focused, direction, previouslyFocusedRect)
-        val spannable = text as? Spannable ?: return
-        val links = spannable.getSpans(0, spannable.length, android.text.style.ClickableSpan::class.java)
         if (focused) {
-            links.firstOrNull()?.let { link ->
-                Selection.setSelection(spannable, spannable.getSpanStart(link), spannable.getSpanEnd(link))
-            }
+            // Only highlight a link that is actually visible. For a long message
+            // the link may be below the fold, so nothing is selected until it
+            // scrolls into view.
+            selectVisibleLink()
         } else {
+            val spannable = text as? Spannable ?: return
             Selection.removeSelection(spannable)
         }
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val hasLinks = (text as? Spannable)
+            ?.getSpans(0, text.length, ClickableSpan::class.java)
+            ?.isNotEmpty() == true
+        val scrollable = (layout?.height ?: 0) > height
+        val focusable = hasLinks || scrollable
+        if (isFocusable != focusable) {
+            isFocusable = focusable
+            isFocusableInTouchMode = focusable
+        }
+    }
+
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
-        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-            keyCode == android.view.KeyEvent.KEYCODE_ENTER
-        ) {
-            val spannable = text as? Spannable
-            val selectionStart = spannable?.let { Selection.getSelectionStart(it) } ?: -1
-            val link = spannable
-                ?.getSpans(0, spannable.length, android.text.style.ClickableSpan::class.java)
-                ?.firstOrNull { selectionStart in spannable.getSpanStart(it)..spannable.getSpanEnd(it) }
-                ?: spannable?.getSpans(
-                    0, spannable.length, android.text.style.ClickableSpan::class.java
-                )?.firstOrNull()
-            if (link != null) {
-                link.onClick(this)
-                return true
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> if (scrollByLine(-1)) return true
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (scrollByLine(1)) return true
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER -> {
+                val link = visibleLink()
+                if (link != null) {
+                    link.onClick(this)
+                    return true
+                }
             }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** Scrolls a line at a time; false lets focus leave the message at the edge. */
+    private fun scrollByLine(direction: Int): Boolean {
+        val layout = layout ?: return false
+        val maxScroll = (layout.height - height).coerceAtLeast(0)
+        if (maxScroll <= 0) return false
+        val step = (lineHeight.takeIf { it > 0 } ?: (height / 4).coerceAtLeast(1)) * direction
+        val target = (scrollY + step).coerceIn(0, maxScroll)
+        if (target == scrollY) return false
+        scrollTo(0, target)
+        selectVisibleLink()
+        return true
+    }
+
+    /** The first link intersecting the visible lines, if any. */
+    private fun visibleLink(): ClickableSpan? {
+        val spannable = text as? Spannable ?: return null
+        val layout = layout ?: return null
+        if (spannable.isEmpty() || height <= 0) return null
+        val topLine = layout.getLineForVertical(scrollY.coerceAtLeast(0))
+        val bottomLine = layout.getLineForVertical((scrollY + height).coerceAtMost(layout.height))
+        val start = layout.getLineStart(topLine.coerceAtLeast(0))
+        val end = layout.getLineEnd(bottomLine.coerceAtLeast(topLine))
+        return spannable.getSpans(start, end, ClickableSpan::class.java).firstOrNull()
+    }
+
+    private fun selectVisibleLink() {
+        val spannable = text as? Spannable ?: return
+        val link = visibleLink()
+        if (link == null) {
+            Selection.removeSelection(spannable)
+            return
+        }
+        Selection.setSelection(spannable, spannable.getSpanStart(link), spannable.getSpanEnd(link))
     }
 
     private fun replacePhoneLinks() {
@@ -107,9 +151,10 @@ class MessageBodyTextView @JvmOverloads constructor(
                 }
             }, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        val hasLinks = text.getSpans(0, text.length, android.text.style.ClickableSpan::class.java).isNotEmpty()
+        val hasLinks = text.getSpans(0, text.length, ClickableSpan::class.java).isNotEmpty()
         isFocusable = hasLinks
         isFocusableInTouchMode = hasLinks
+        post { requestLayout() }
     }
 
     private fun showPhoneActions(number: String) {
