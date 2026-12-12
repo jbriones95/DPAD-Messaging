@@ -180,6 +180,11 @@ class Prefs private constructor(context: Context) {
         set(v) = prefs.edit().putString(KEY_TIME_FORMAT, v).apply()
 
     /** Check the GitHub experimental release feed instead of stable releases. Default: false. */
+    /** Effective channel: the stored choice wins; otherwise the build flavor decides. */
+    fun effectiveExperimentalUpdates(): Boolean =
+        if (prefs.contains(KEY_EXPERIMENTAL_UPDATES)) experimentalUpdates
+        else com.dpad.messaging.BuildConfig.UPDATE_CHANNEL == "experimental"
+
     var experimentalUpdates: Boolean
         get() = prefs.getBoolean(KEY_EXPERIMENTAL_UPDATES, false)
         set(v) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_UPDATES, v).apply()
@@ -289,6 +294,24 @@ class Prefs private constructor(context: Context) {
     }
 
     /** Persists (or clears, when [color] is null) the color for a phone number. */
+    /** All custom contact colors, keyed by normalized number. */
+    fun exportContactColors(): Map<String, Int> =
+        prefs.all.filterKeys { it.startsWith(KEY_CONTACT_COLOR_PREFIX) }
+            .mapKeys { it.key.removePrefix(KEY_CONTACT_COLOR_PREFIX) }
+            .mapValues { entry -> (entry.value as? String)?.toIntOrNull() }
+            .filterValues { it != null }
+            .mapValues { it.value!! }
+
+    /** Replaces all custom contact colors. */
+    fun replaceContactColors(colors: Map<String, Int>) {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(KEY_CONTACT_COLOR_PREFIX) }.forEach { editor.remove(it) }
+        colors.forEach { (number, color) ->
+            editor.putString(KEY_CONTACT_COLOR_PREFIX + number, color.toString())
+        }
+        editor.apply()
+    }
+
     fun setContactColor(normalizedNumber: String, color: Int?) {
         prefs.edit().apply {
             if (color == null) {

@@ -78,6 +78,7 @@ class BlockedKeywordsActivity : BaseActivity() {
 
     private fun buildRows(keywords: List<BlockedKeyword>) {
         val c = binding.keywordsContainer
+        val focusedIndex = c.indexOfChild(c.focusedChild)
         c.removeAllViews()
 
         // "Add keyword" is always the first row
@@ -94,9 +95,12 @@ class BlockedKeywordsActivity : BaseActivity() {
         } else {
             keywords.forEach { kw -> keywordRow(c, kw) }
         }
-    }
 
-    // ─── Dialogs ──────────────────────────────────────────────────────────────
+        if (focusedIndex >= 0 && c.childCount > 0) {
+            val target = c.getChildAt(minOf(focusedIndex, c.childCount - 1))
+            if (target.isFocusable) c.post { target.requestFocus() }
+        }
+    }
 
     private fun showAddDialog() {
         val input = EditText(this).apply {

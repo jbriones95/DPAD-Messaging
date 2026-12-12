@@ -47,8 +47,17 @@ class BackgroundMessagingActivity : BaseActivity() {
         buildRows()
     }
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+            finish()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     private fun buildRows() {
         val container = binding.rowsContainer
+        val focusedTag = container.focusedChild?.tag as? String
         container.removeAllViews()
 
         val defaultSms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -97,6 +106,18 @@ class BackgroundMessagingActivity : BaseActivity() {
                 Toast.makeText(this, R.string.cover_unavailable, Toast.LENGTH_SHORT).show()
             }
         }
+
+        if (focusedTag != null) {
+            container.post {
+                for (i in 0 until container.childCount) {
+                    val child = container.getChildAt(i)
+                    if (child.tag == focusedTag) {
+                        child.requestFocus()
+                        break
+                    }
+                }
+            }
+        }
     }
 
     private fun sectionHeader(container: LinearLayout, text: String) {
@@ -121,6 +142,7 @@ class BackgroundMessagingActivity : BaseActivity() {
         summary: String,
         onClick: () -> Unit
     ) {
+        val focusTag = label
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -168,6 +190,7 @@ class BackgroundMessagingActivity : BaseActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
+            tag = focusTag
             addView(textColumn)
             addView(chevron)
             setOnClickListener { onClick() }

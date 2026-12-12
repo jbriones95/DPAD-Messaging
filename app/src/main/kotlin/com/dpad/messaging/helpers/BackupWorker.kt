@@ -18,9 +18,8 @@ class BackupWorker(
     override suspend fun doWork(): Result {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: return Result.failure()
         val operation = inputData.getString(KEY_OPERATION) ?: return Result.failure()
-        setForeground(createForegroundInfo(0, operation))
-
         return try {
+            setForeground(createForegroundInfo(0, operation))
             if (operation == OP_BACKUP) {
                 BackupManager.backupToUri(applicationContext, uri) { progress ->
                     setForeground(createForegroundInfo(progress, operation))
@@ -41,6 +40,7 @@ class BackupWorker(
             releasePermission(uri, operation)
             Result.success()
         } catch (e: Exception) {
+            releasePermission(uri, operation)
             showCompletion(operation, false)
             Result.failure(androidx.work.workDataOf(KEY_ERROR to (e.message ?: "Unknown error")))
         }
@@ -90,6 +90,7 @@ class BackupWorker(
 
         fun enqueue(context: Context, uri: Uri, operation: String) {
             val request = androidx.work.OneTimeWorkRequestBuilder<BackupWorker>()
+                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setInputData(androidx.work.workDataOf(KEY_URI to uri.toString(), KEY_OPERATION to operation))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(

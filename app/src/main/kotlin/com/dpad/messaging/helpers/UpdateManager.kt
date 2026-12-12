@@ -38,6 +38,7 @@ object UpdateManager {
     private data class Release(
         @SerialName("tag_name") val tagName: String,
         val body: String? = null,
+        @SerialName("assets_url") val assetsUrl: String? = null,
         val assets: List<Asset> = emptyList()
     )
 
@@ -52,8 +53,7 @@ object UpdateManager {
         onDownloadProgress: suspend (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): Result {
         return try {
-            val experimental = BuildConfig.UPDATE_CHANNEL == "experimental" ||
-                (BuildConfig.UPDATE_CHANNEL == "production" && Prefs.get().experimentalUpdates)
+            val experimental = Prefs.get().effectiveExperimentalUpdates()
             val release = fetchRelease(experimental)
             val asset = if (experimental) {
                 release.assets
@@ -94,12 +94,41 @@ object UpdateManager {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "DPAD-Messaging/${BuildConfig.VERSION_NAME}")
         }
-        return connection.useConnection { input ->
+        val release = connection.useConnection { input ->
             if (input.responseCode !in 200..299) {
                 throw IllegalStateException("GitHub returned HTTP ${input.responseCode}")
             }
             json.decodeFromString<Release>(input.inputStream.bufferedReader().readText())
         }
+        // The release payload embeds at most 100 assets; page through the rest
+        // so the newest experimental APK is always visible to the updater.
+        val assetsUrl = release.assetsUrl ?: return release
+        val allAssets = release.assets.toMutableList()
+        var page = 1
+        while (page <= 10) {
+            val pageAssets = fetchAssetsPage("$assetsUrl?per_page=100&page=$page") ?: break
+            if (pageAssets.isEmpty()) break
+            allAssets.addAll(pageAssets)
+            if (pageAssets.size < 100) break
+            page++
+        }
+        return release.copy(assets = allAssets)
+    }
+
+    private fun fetchAssetsPage(url: String): List<Asset>? {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "DPAD-Messaging/${BuildConfig.VERSION_NAME}")
+        }
+        return runCatching {
+            connection.useConnection { input ->
+                if (input.responseCode !in 200..299) return@useConnection null
+                json.decodeFromString<List<Asset>>(input.inputStream.bufferedReader().readText())
+            }
+        }.getOrNull()
     }
 
     private fun experimentalVersionCode(assetName: String): Long {
@@ -171,6 +200,16 @@ object UpdateManager {
         if (info.packageName != context.packageName) {
             throw IllegalStateException("The downloaded APK belongs to another app")
         }
+        val downloadedSigners = signingCertificates(info, flags)
+        val installedSigners = runCatching {
+            val installed = context.packageManager.getPackageInfo(context.packageName, flags)
+            signingCertificates(installed, flags)
+        }.getOrNull()
+        if (installedSigners != null && downloadedSigners.isNotEmpty() &&
+            downloadedSigners.toSet() != installedSigners.toSet()
+        ) {
+            throw IllegalStateException("The downloaded APK is signed by a different key")
+        }
         val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.longVersionCode
         } else {
@@ -179,6 +218,22 @@ object UpdateManager {
         }
         if (versionCode <= BuildConfig.VERSION_CODE) {
             throw IllegalStateException("The downloaded APK is not newer")
+        }
+    }
+
+    private fun signingCertificates(
+        info: android.content.pm.PackageInfo,
+        flags: Int
+    ): List<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners?.map { it.toByteArray() }?.toList()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.map { it.toByteArray() }?.toList()
+        } ?: return emptyList()
+        return signatures.map { bytes ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
         }
     }
 

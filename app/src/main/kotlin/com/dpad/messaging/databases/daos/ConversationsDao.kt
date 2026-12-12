@@ -9,6 +9,12 @@ interface ConversationsDao {
     @Query("SELECT * FROM conversations WHERE archived = 0 ORDER BY pinned DESC, date DESC")
     suspend fun getConversations(): List<Conversation>
 
+    @Query("SELECT * FROM conversations")
+    suspend fun getAllConversations(): List<Conversation>
+
+    @Query("SELECT * FROM conversations WHERE thread_id = :threadId")
+    suspend fun getConversation(threadId: Long): Conversation?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConversations(conversations: List<Conversation>)
 

@@ -256,6 +256,25 @@ jobs:
           fi
           echo "Verified trusted signing certificate: $apk"
 
+      - name: Prune old experimental assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/experimental" --jq '.id' 2>/dev/null || true)"
+          if [[ -z "$release_id" ]]; then
+            echo "No existing experimental release to prune."
+            exit 0
+          fi
+          assets="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" --jq '.[].id' | sort -nr)"
+          count=0
+          for asset_id in $assets; do
+            count=$((count + 1))
+            if (( count > 5 )); then
+              echo "Deleting old experimental asset $asset_id"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" || true
+            fi
+          done
+
       - name: Publish experimental prerelease
         uses: softprops/action-gh-release@v2
         with:

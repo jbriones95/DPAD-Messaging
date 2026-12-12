@@ -3,6 +3,7 @@ package com.dpad.messaging.adapters
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.net.Uri
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -149,6 +150,19 @@ class ConversationsAdapter(
             binding.conversationClickArea.setOnLongClickListener {
                 onConversationLongClick(conversation)
                 true
+            }
+            binding.btnConversationMenu.setOnKeyListener { _, keyCode, event ->
+                if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                val direction = when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> 1
+                    KeyEvent.KEYCODE_DPAD_UP -> -1
+                    else -> 0
+                }
+                if (direction == 0) return@setOnKeyListener false
+                val recycler = itemView.parent as? RecyclerView ?: return@setOnKeyListener false
+                val targetPos = bindingAdapterPosition + direction
+                val holder = recycler.findViewHolderForAdapterPosition(targetPos) as? ConversationViewHolder
+                holder?.binding?.conversationClickArea?.requestFocus() == true
             }
             binding.btnConversationMenu.setOnClickListener {
                 onConversationMenuClick(it, conversation)

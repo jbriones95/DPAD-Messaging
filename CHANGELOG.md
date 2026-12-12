@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Messages containing links or phone numbers are fully navigable again: the context menu, bubble focus highlight and long-press work, and long messages scroll line by line past hyperlinks.
+- Long SMS texts are sent as multipart SMS instead of being converted to MMS, and multipart sent/delivery status waits for every part.
+- Failed messages retry with a tap/OK. Hardware Enter honours the Send-on-enter setting.
+- Scheduled messages missed while the phone was off now send late instead of being marked failed, and restored backups re-arm their alarms.
+- Backup restore now replaces muted/pinned/archived sets and restores the full settings set, theme and contact colors.
+- Conversation renames now persist and show in the conversation list.
+- Drafts are no longer lost when leaving a thread, overwritten by a late restore, or clobbered by forwarding; camera attachments are stored outside the cache.
+- Notification replies use the SIM they arrived on; direct replies no longer crash when dumber.chat has no usable SIM.
+- MMS: messages are kept when attachment lookup temporarily fails, duplicate notifications are suppressed, empty carrier receipts stay hidden, and failed downloads surface a Download action.
+- dumber.chat: incoming messages are stored durably before any other step, messages sent while disconnected arrive on reconnect, stale client sessions refresh after re-verification, group creation can be discarded, and the availability recheck is reachable when needed.
+- Updates: experimental opt-out works from experimental builds, downloaded APKs are checked against the installed signing key, and the updater sees experimental assets beyond the first 100.
+- The database downgrade path no longer bricks the app, and the historical 3→4 migration now creates the correct table.
+
+## Unreleased
+
 - Long messages scroll line by line with Up/Down on the D-pad. A hyperlink becomes selectable when it scrolls into view, and scrolling continues past it to the end of the message.
 
 ## 0.5.23

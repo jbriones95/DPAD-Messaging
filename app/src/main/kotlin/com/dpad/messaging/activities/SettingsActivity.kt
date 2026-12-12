@@ -52,6 +52,8 @@ import java.util.Locale
  *   Storage:   Use Recycle Bin
  *   Other:     Notifications, About
  */
+private const val KEY_FOCUSED_ROW_INDEX = "focused_row_index"
+
 class SettingsActivity : BaseActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
@@ -77,6 +79,15 @@ class SettingsActivity : BaseActivity() {
         applyAccent()
 
         buildSettingsRows()
+
+        val restoreIndex = savedInstanceState?.getInt(KEY_FOCUSED_ROW_INDEX, -1) ?: -1
+        if (restoreIndex >= 0) {
+            binding.settingsContainer.post {
+                val target = binding.settingsContainer
+                    .getChildAt(minOf(restoreIndex, binding.settingsContainer.childCount - 1))
+                if (target.isFocusable) target.requestFocus()
+            }
+        }
     }
 
     private val backupLauncher = registerForActivityResult(
@@ -127,6 +138,13 @@ class SettingsActivity : BaseActivity() {
 
     private fun takePersistablePermission(uri: Uri, flags: Int) {
         runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+    }
+
+    override fun onSaveInstanceState(outState: android.os.Bundle) {
+        super.onSaveInstanceState(outState)
+        val container = binding.settingsContainer
+        val focusedIndex = container.indexOfChild(container.focusedChild)
+        if (focusedIndex >= 0) outState.putInt(KEY_FOCUSED_ROW_INDEX, focusedIndex)
     }
 
     override fun onResume() {
@@ -400,7 +418,7 @@ class SettingsActivity : BaseActivity() {
             container = c,
             label = getString(R.string.experimental_updates),
             summary = getString(R.string.experimental_updates_summary),
-            getValue = { prefs.experimentalUpdates || BuildConfig.UPDATE_CHANNEL == "experimental" },
+            getValue = { prefs.effectiveExperimentalUpdates() },
             setValue = { enabled -> prefs.experimentalUpdates = enabled }
         )
         valueRow(

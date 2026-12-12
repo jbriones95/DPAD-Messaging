@@ -6,4 +6,5 @@
     <cache-path name="updates" path="updates/" />
     <cache-path name="mms_share" path="mms_share/" />
     <files-path name="voice_messages" path="voice_messages/" />
+    <files-path name="camera_files" path="camera_capture/" />
 </paths>

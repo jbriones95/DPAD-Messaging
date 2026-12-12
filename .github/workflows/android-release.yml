@@ -32,6 +32,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.release_tag || github.ref }}
           fetch-depth: 0
 
       - name: Resolve release tag and commit
@@ -45,6 +46,16 @@ jobs:
           sha="$(git rev-parse "$tag^{commit}")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Verify tag matches build versionName
+        run: |
+          tag="${{ inputs.release_tag || github.ref_name }}"
+          expected="${tag#v}"
+          actual="$(grep -o 'versionName = \"[^\"]*\"' app/build.gradle.kts | head -1 | cut -d\" -f2)"
+          if [[ "$expected" != "$actual" ]]; then
+            echo "Tag $tag does not match versionName $actual in app/build.gradle.kts" >&2
+            exit 1
+          fi
 
       - name: Wait for successful branch CI
         id: ci

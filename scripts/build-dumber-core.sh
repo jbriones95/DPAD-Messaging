@@ -18,10 +18,18 @@ else
     fi
     ndk="$sdk/ndk/${DUMBER_NDK_VERSION:-30.0.16248370}"
     if [[ ! -d "$ndk" && -d "$sdk/ndk" ]]; then
-        # Prefer the pinned version but permit a compatible locally installed NDK.
+        # Pinned NDK missing: fall back only when exactly one NDK is installed,
+        # so local builds never silently pick an arbitrary version.
+        installed=()
         for installed_ndk in "$sdk"/ndk/*; do
-            [[ -d "$installed_ndk" ]] && ndk="$installed_ndk"
+            [[ -d "$installed_ndk" ]] && installed+=("$installed_ndk")
         done
+        if [[ ${#installed[@]} -eq 1 ]]; then
+            ndk="${installed[0]}"
+        elif [[ ${#installed[@]} -gt 1 ]]; then
+            echo "Pinned Android NDK is not installed and multiple NDKs exist; set ANDROID_NDK_HOME." >&2
+            exit 1
+        fi
     fi
 fi
 case "$(uname -s)" in

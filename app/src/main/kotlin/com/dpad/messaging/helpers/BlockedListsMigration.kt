@@ -22,8 +22,9 @@ object BlockedListsMigration {
 
             // Identify entries that look like phone numbers (contain digits, not long words)
             val numericKeywords = keywords.filter { kw ->
-                val digits = kw.keyword.filter { it.isDigit() }
-                digits.length >= 3 && digits.length >= (kw.keyword.length / 2)
+                val keyword = kw.keyword.trim()
+                val digits = keyword.filter { it.isDigit() }
+                digits.length >= 3 && keyword.all { it.isDigit() || it in "+().- " }
             }
             if (numericKeywords.isEmpty()) return
 

@@ -174,6 +174,7 @@ class NewConversationActivity : BaseActivity() {
                 addRecipient(s.phoneNumber)
                 binding.etRecipient.text?.clear()
                 hideSuggestions()
+                binding.etRecipient.requestFocus()
             }
         }
         binding.lvSuggestions.setOnKeyListener { _, keyCode, event ->
@@ -190,6 +191,7 @@ class NewConversationActivity : BaseActivity() {
                     addRecipient(s.phoneNumber)
                     binding.etRecipient.text?.clear()
                     hideSuggestions()
+                    binding.etRecipient.requestFocus()
                     return@setOnKeyListener true
                 }
             }
@@ -231,8 +233,11 @@ class NewConversationActivity : BaseActivity() {
             }
             if (threadId != null) {
                 withContext(Dispatchers.IO) {
-                    // Preserve forwarded/shared text as a draft body in thread compose.
-                    if (pendingPrefillBody.isNotBlank()) {
+                    // Preserve forwarded/shared text as a draft body in thread compose,
+                    // without destroying an existing unsent draft.
+                    if (pendingPrefillBody.isNotBlank() &&
+                        App.get().database.draftsDao().getDraft(threadId) == null
+                    ) {
                         App.get().database.draftsDao().insertDraft(
                             Draft(threadId = threadId, body = pendingPrefillBody)
                         )

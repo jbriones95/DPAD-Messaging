@@ -17,6 +17,9 @@ class DpadComposeEditText @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : AppCompatEditText(context, attrs, defStyleAttr) {
 
+    /** Optional UP handler set by the host activity; used while an IME is active. */
+    var onDpadUp: (() -> Boolean)? = null
+
     /** True while a keyboard (e.g. TT9) has an active text-entry session, meaning
      *  the D-pad belongs to the keyboard (candidate/word/symbol scrolling). */
     fun isTypingWithIme(): Boolean {
@@ -62,7 +65,8 @@ class DpadComposeEditText @JvmOverloads constructor(
                     return true // Consume, don't send to IME
                 }
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    // Pass to app for goUpFromCompose
+                    // The app owns UP (leave the field for the message list).
+                    if (onDpadUp?.invoke() == true) return true
                     return super.onKeyPreIme(keyCode, event)
                 }
             }

@@ -384,8 +384,27 @@ class ConversationDetailsActivity : BaseActivity() {
                 if (!newName.isNullOrBlank()) {
                     // Persist in Room
                     lifecycleScope.launch(Dispatchers.IO) {
-                        App.get().database.conversationsDao()
-                            .setCustomTitle(threadId, newName)
+                        val dao = App.get().database.conversationsDao()
+                        val existing = dao.getConversation(threadId)
+                        if (existing != null) {
+                            dao.setCustomTitle(threadId, newName)
+                        } else {
+                            dao.insertConversations(
+                                listOf(
+                                    com.dpad.messaging.models.Conversation(
+                                        threadId = threadId,
+                                        phoneNumber = intent.getStringExtra(ThreadActivity.EXTRA_PARTICIPANTS)
+                                            ?.split(",")?.firstOrNull { it.isNotBlank() }
+                                            ?: intent.getStringExtra(ThreadActivity.EXTRA_PHONE_NUMBER).orEmpty(),
+                                        title = newName,
+                                        isGroupConversation = (intent.getStringExtra(ThreadActivity.EXTRA_PARTICIPANTS)
+                                            ?.split(",")?.count { it.isNotBlank() } ?: 0) > 1,
+                                        participants = intent.getStringExtra(ThreadActivity.EXTRA_PARTICIPANTS).orEmpty(),
+                                        usesCustomTitle = true
+                                    )
+                                )
+                            )
+                        }
                         withContext(Dispatchers.Main) {
                             currentTitle = newName
                             binding.tvContactName.text = newName

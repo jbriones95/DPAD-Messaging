@@ -90,7 +90,7 @@ object BackupManager {
                     return@use BackupResult(false, "Unsupported backup version: ${data.version}")
                 }
                 onProgress(60)
-                restoreData(data)
+                restoreData(context, data)
             } catch (e: Exception) {
                 BackupResult(false, "Could not restore backup: ${e.message}")
             }
@@ -117,7 +117,7 @@ object BackupManager {
         val prefs = Prefs.get()
         return BackupData(
             timestamp = System.currentTimeMillis(),
-            conversations = db.conversationsDao().getConversations(),
+            conversations = db.conversationsDao().getAllConversations(),
             messages = db.messagesDao().getAllMessages(),
             attachments = db.attachmentsDao().getAllAttachments(),
             drafts = db.draftsDao().getAllDrafts(),
@@ -139,7 +139,15 @@ object BackupManager {
                 uiScale = prefs.uiScale,
                 mutedThreads = prefs.getMutedThreadIds().map { it.toString() }.toSet(),
                 pinnedThreads = prefs.getPinnedThreadIds().map { it.toString() }.toSet(),
-                archivedThreads = prefs.getArchivedThreadIds().map { it.toString() }.toSet()
+                archivedThreads = prefs.getArchivedThreadIds().map { it.toString() }.toSet(),
+                autoDownloadMms = prefs.autoDownloadMms,
+                silentUnknownSenders = prefs.silentUnknownSenders,
+                attachmentPreviewSize = prefs.attachmentPreviewSize,
+                convertReactions = prefs.convertReactions,
+                messageNotificationStyle = prefs.messageNotificationStyle,
+                messageVibrationStyle = prefs.messageVibrationStyle,
+                experimentalUpdates = prefs.experimentalUpdates,
+                contactColors = prefs.exportContactColors()
             )
         )
     }
@@ -169,10 +177,10 @@ object BackupManager {
             return BackupResult(false, "Unsupported backup version: ${data.version}")
         }
 
-        return restoreData(data)
+        return restoreData(context, data)
     }
 
-    private suspend fun restoreData(data: BackupData): BackupResult {
+    private suspend fun restoreData(context: Context, data: BackupData): BackupResult {
         val db = App.get().database
         val prefs = Prefs.get()
         try {
@@ -223,15 +231,38 @@ object BackupManager {
             prefs.dateFormat = p.dateFormat
             prefs.timeFormat = p.timeFormat
             prefs.uiScale = p.uiScale
-            for (id in p.mutedThreads) {
-                id.toLongOrNull()?.let { prefs.setThreadMuted(it, true) }
+            p.autoDownloadMms?.let { prefs.autoDownloadMms = it }
+            p.silentUnknownSenders?.let { prefs.silentUnknownSenders = it }
+            p.attachmentPreviewSize?.let { prefs.attachmentPreviewSize = it }
+            p.convertReactions?.let { prefs.convertReactions = it }
+            p.messageNotificationStyle?.let { prefs.messageNotificationStyle = it }
+            p.messageVibrationStyle?.let { prefs.messageVibrationStyle = it }
+            p.experimentalUpdates?.let { prefs.experimentalUpdates = it }
+            p.contactColors?.let { prefs.replaceContactColors(it) }
+
+            val muted = p.mutedThreads.mapNotNull { it.toLongOrNull() }.toSet()
+            prefs.getMutedThreadIds().forEach { id ->
+                if (id !in muted) prefs.setThreadMuted(id, false)
             }
-            for (id in p.pinnedThreads) {
-                id.toLongOrNull()?.let { prefs.setThreadPinned(it, true) }
+            muted.forEach { prefs.setThreadMuted(it, true) }
+
+            val pinned = p.pinnedThreads.mapNotNull { it.toLongOrNull() }.toSet()
+            prefs.getPinnedThreadIds().forEach { id ->
+                if (id !in pinned) prefs.setThreadPinned(id, false)
             }
-            for (id in p.archivedThreads) {
-                id.toLongOrNull()?.let { prefs.setThreadArchived(it, true) }
+            pinned.forEach { prefs.setThreadPinned(it, true) }
+
+            val archived = p.archivedThreads.mapNotNull { it.toLongOrNull() }.toSet()
+            prefs.getArchivedThreadIds().forEach { id ->
+                if (id !in archived) prefs.setThreadArchived(id, false)
             }
+            archived.forEach { prefs.setThreadArchived(it, true) }
+
+            ThemeManager.applyThemeMode(prefs.appThemeMode)
+            ConversationCache.invalidate()
+            MessageCache.clear()
+            MmsPartCache.clear()
+            com.dpad.messaging.receivers.RescheduleAlarmsReceiver.reschedulePending(context)
 
             return BackupResult(true, "Restored ${data.messages.size} messages, ${data.conversations.size} conversations")
         } catch (e: Exception) {

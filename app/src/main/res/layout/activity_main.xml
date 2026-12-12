@@ -150,7 +150,7 @@
             android:nextFocusLeft="@id/et_search"
             android:nextFocusRight="@id/et_search" />
 
-        <EditText
+        <com.dpad.messaging.views.DpadComposeEditText
             android:id="@+id/et_search"
             android:layout_width="0dp"
             android:layout_height="match_parent"

@@ -22,7 +22,16 @@ data class BackupPreferences(
     val mmsProxyPort: Int = 0,
     val mutedThreads: Set<String>,
     val pinnedThreads: Set<String>,
-    val archivedThreads: Set<String>
+    val archivedThreads: Set<String>,
+    // Added after backup version 1; null in older backups means "leave as-is".
+    val autoDownloadMms: Boolean? = null,
+    val silentUnknownSenders: Boolean? = null,
+    val attachmentPreviewSize: String? = null,
+    val convertReactions: Boolean? = null,
+    val messageNotificationStyle: String? = null,
+    val messageVibrationStyle: String? = null,
+    val experimentalUpdates: Boolean? = null,
+    val contactColors: Map<String, Int>? = null
 )
 
 @Serializable

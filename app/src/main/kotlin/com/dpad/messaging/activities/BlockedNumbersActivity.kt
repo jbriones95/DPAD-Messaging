@@ -53,6 +53,7 @@ class BlockedNumbersActivity : BaseActivity() {
 
     private fun buildRows(numbers: List<BlockedNumber>) {
         val c = binding.keywordsContainer
+        val focusedIndex = c.indexOfChild(c.focusedChild)
         c.removeAllViews()
 
         navRow(c, getString(R.string.add_number), "") { showAddDialog() }
@@ -67,6 +68,11 @@ class BlockedNumbersActivity : BaseActivity() {
             c.addView(tv)
         } else {
             numbers.forEach { num -> numberRow(c, num) }
+        }
+
+        if (focusedIndex >= 0 && c.childCount > 0) {
+            val target = c.getChildAt(minOf(focusedIndex, c.childCount - 1))
+            if (target.isFocusable) c.post { target.requestFocus() }
         }
     }
 
@@ -226,4 +232,12 @@ class BlockedNumbersActivity : BaseActivity() {
 
     private fun isConfirmKey(keyCode: Int) =
         keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+            finish()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
 }

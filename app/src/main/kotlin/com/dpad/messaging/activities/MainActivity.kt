@@ -394,6 +394,7 @@ class MainActivity : BaseActivity() {
                 if (conversationsAdapter.currentList.isEmpty()) {
                     conversationLoadError = true
                     binding.conversationError.visibility = View.VISIBLE
+                    binding.btnRetryConversations.requestFocus()
                     binding.tvEmpty.visibility = View.GONE
                     binding.rvConversations.visibility = View.INVISIBLE
                 } else {
@@ -460,6 +461,13 @@ class MainActivity : BaseActivity() {
             )
             binding.tvEmpty.visibility = if (visibleConversations.isEmpty()) View.VISIBLE else View.GONE
 
+            // While browsing results, a refresh must not steal focus back to the
+            // search field or jump the viewport to the last-opened thread.
+            if (binding.rvConversations.focusedChild != null &&
+                binding.etSearch != binding.rvConversations.focusedChild) {
+                pendingFocusThreadId = null
+                return@submitList
+            }
             if (isSearchVisible && !focusResults) {
                 binding.etSearch.requestFocus()
                 return@submitList
@@ -478,9 +486,6 @@ class MainActivity : BaseActivity() {
             // If RecyclerView already has a focused child, the user navigated during the
             // async load — don't override with focus restoration.
             if (binding.rvConversations.focusedChild != null) {
-                if (targetPosition != null) {
-                    binding.rvConversations.scrollToPosition(targetPosition)
-                }
                 pendingFocusThreadId = null
                 return@submitList
             }
@@ -1074,6 +1079,7 @@ class MainActivity : BaseActivity() {
             KeyEvent.KEYCODE_BACK -> {
                 when {
                     isSearchVisible -> { hideSearch(); true }
+                    selectedThreadIds.isNotEmpty() -> { clearSelection(); true }
                     else -> super.onKeyDown(keyCode, event)
                 }
             }

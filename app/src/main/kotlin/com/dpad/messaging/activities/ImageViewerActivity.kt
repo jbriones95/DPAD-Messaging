@@ -125,7 +125,7 @@ class ImageViewerActivity : BaseActivity() {
                 return true
             }
             KeyEvent.KEYCODE_STAR -> {
-                resetTransform()
+                finish()
                 return true
             }
             KeyEvent.KEYCODE_VOLUME_UP -> {
@@ -154,8 +154,10 @@ class ImageViewerActivity : BaseActivity() {
             KeyEvent.KEYCODE_ENTER -> {
                 if (saveButton.hasFocus()) {
                     saveToGallery()
-                    return true
+                } else {
+                    finish()
                 }
+                return true
             }
             KeyEvent.KEYCODE_4,
             KeyEvent.KEYCODE_NUMPAD_4 -> {

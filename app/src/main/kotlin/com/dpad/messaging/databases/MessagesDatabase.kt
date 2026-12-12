@@ -70,7 +70,7 @@ abstract class MessagesDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `blocked_numbers` (
+                    CREATE TABLE IF NOT EXISTS `whitelisted_numbers` (
                         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                         `number` TEXT NOT NULL
                     )
@@ -233,6 +233,7 @@ abstract class MessagesDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_6_7)
                 .addMigrations(MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9)
+                .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
         }
     }

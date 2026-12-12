@@ -61,6 +61,14 @@ class PhotoPickerActivity : BaseActivity() {
         loadPhotos()
     }
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+            finish()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     private fun loadPhotos() {
         if (!hasPhotoAccess()) {
             showMessage(R.string.photo_picker_permission)
@@ -74,7 +82,7 @@ class PhotoPickerActivity : BaseActivity() {
             } else {
                 binding.tvEmpty.visibility = View.GONE
                 binding.rvPhotos.visibility = View.VISIBLE
-                binding.rvPhotos.post { binding.rvPhotos.requestFocus() }
+                binding.rvPhotos.focusItem(0)
             }
         }
     }
