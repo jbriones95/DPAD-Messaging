@@ -97,12 +97,15 @@ pub struct Client {
 }
 
 /// Session homeservers carry bearer tokens: require HTTPS (loopback HTTP
-    /// is permitted only for local development servers).
+/// is permitted only for local development servers).
 pub(crate) fn validate_homeserver(homeserver: &str) -> Result<()> {
     let url = reqwest::Url::parse(homeserver)?;
     if url.scheme() != "https"
         && !(url.scheme() == "http"
-            && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "10.0.2.2" | "::1")))
+            && matches!(
+                url.host_str(),
+                Some("127.0.0.1" | "localhost" | "10.0.2.2" | "::1")
+            ))
     {
         bail!("Session homeserver must use HTTPS");
     }
