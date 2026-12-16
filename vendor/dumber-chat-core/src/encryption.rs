@@ -86,7 +86,6 @@ pub(crate) fn client(
     );
     crate::validate_homeserver(&session.homeserver)?;
     let path = root.join(name);
-    let access_token_hash: [u8; 32] = Sha256::digest(session.access_token.as_bytes()).into();
     let mut clients = CLIENTS.get_or_init(Default::default).lock().unwrap();
     let token_hash: [u8; 32] = Sha256::digest(session.access_token.as_bytes()).into();
     if let Some(client) = clients.get(&path).cloned() {
