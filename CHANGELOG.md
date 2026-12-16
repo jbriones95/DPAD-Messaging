@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.25
+
+This update is mostly about reliability: fewer messages lost, duplicated, or sent to the wrong place.
+
+- Incoming texts and picture messages are saved more carefully. If the phone is busy or processing has to retry, a message should no longer disappear, show up twice, or alert you twice.
+- A long text is now only marked as sent once all of its pieces have gone through. If one piece fails, you’ll see that instead of a misleading success.
+- Drafts are safer. Leaving a thread quickly won’t lose what you typed, an old draft loading late won’t overwrite your typing or your chosen SIM, and a confirmed send won’t be cancelled just because you left the thread.
+- The inbox no longer stays blank if you say no to notifications, photos, contacts, or phone details. Only text-message access is essential to load your conversations, and if that is missing you’ll see a clear message with a way to retry.
+- Opening a conversation from a notification or a link now lands in the right place with the right people. Switching from one conversation to another won’t carry a draft, photo, or scheduled time into the wrong chat.
+- In long chats with a mix of texts and picture messages, older messages load without skipping any, and the history you’ve already scrolled through stays put when you leave and come back.
+- Replying straight from a notification now goes to everyone in the conversation, on the SIM the message arrived on. If the reply can’t be sent, it’s saved as a draft instead of vanishing while the thread is marked read.
+- Picture-message downloads are safer when they fail: you can retry them, and the “waiting to download” notification clears away properly afterwards instead of sticking around.
+- On Kyocera flip phones, cover-screen alerts now follow your current lock-screen privacy setting and disappear when you dismiss the notification, instead of resurfacing later. The preview alert also clears itself.
+- Messages restored from the Recycle Bin keep the SIM they belonged to, and backups are less likely to be damaged if something interrupts them. Restoring a backup brings settings, lists, and scheduled-message alarms back more completely.
+- Settings → Notifications now opens correctly on older Android phones instead of closing the app.
+- dumber.chat is steadier: reconnecting after verifying again no longer kicks the new session out, messages arriving while things are syncing are less likely to be dropped, a phone clock that’s off won’t hide new encrypted messages, damaged account data won’t take down regular texting, and encrypted replies won’t quietly turn into plain texts on the wrong SIM.
+- Downloaded app updates are checked to be signed by the same key as the app you already have before you’re asked to install them.
+
 ## 0.5.24
 
 - Messages containing links or phone numbers are fully navigable again: the context menu, bubble focus highlight and long-press work, and long messages scroll line by line past hyperlinks.
@@ -14,9 +32,6 @@
 - dumber.chat: incoming messages are stored durably before any other step, messages sent while disconnected arrive on reconnect, stale client sessions refresh after re-verification, group creation can be discarded, and the availability recheck is reachable when needed.
 - Updates: experimental opt-out works from experimental builds, downloaded APKs are checked against the installed signing key, and the updater sees experimental assets beyond the first 100.
 - The database downgrade path no longer bricks the app, and the historical 3→4 migration now creates the correct table.
-
-## 0.5.24
-
 - Long messages scroll line by line with Up/Down on the D-pad. A hyperlink becomes selectable when it scrolls into view, and scrolling continues past it to the end of the message.
 
 ## 0.5.23
