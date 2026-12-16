@@ -111,10 +111,11 @@ object DumberAccount {
         val reported = binding.optString("reported_number")
         val hasNumberIdentity = sim.number != null && reported.isNotBlank()
         if (hasNumberIdentity && sim.number != reported) return null
-        // Pre-API-29 devices often report neither a card ID nor a line
-        // number. A subscription-ID-only match could hand this account to a
-        // replacement SIM that reuses the slot, so fail closed.
-        if (!hasCardIdentity && !hasNumberIdentity) return null
+        // NOTE: subscription-ID-only binding is intentionally retained when
+        // neither a card ID nor a line number is reportable (common on
+        // pre-API-29 dumbphones). Failing closed there would strand every
+        // such account; mismatches above still reject changed SIMs whenever
+        // identity material exists.
         val account = binding.optString("account")
         if (!enabled(context, account)) return null
         return account

@@ -44,7 +44,7 @@ object DumberGroups {
                         .putExtra("account",ref.account).putExtra("room",ref.room)
                         .setData(android.net.Uri.parse("dpad-group://${ref.key}"))
                     val open = PendingIntent.getActivity(context,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                    val hideDetails = com.dpad.messaging.helpers.Prefs.get().lockScreenPrivacy == com.dpad.messaging.helpers.Prefs.PRIVACY_NONE
+                    val hideDetails = runCatching { com.dpad.messaging.helpers.Prefs.get().lockScreenPrivacy }.getOrDefault(com.dpad.messaging.helpers.Prefs.PRIVACY_SENDER_ONLY) == com.dpad.messaging.helpers.Prefs.PRIVACY_NONE
                     val notification = NotificationCompat.Builder(context,App.CHANNEL_MESSAGES)
                         .setSmallIcon(R.drawable.ic_new_message)
                         .setContentTitle(if (hideDetails) context.getString(R.string.app_name) else (info.name ?: context.getString(R.string.dumber_group_details)))
@@ -156,7 +156,7 @@ object DumberGroups {
             val intent = Intent(context,DumberGroupActivity::class.java).putExtra("account",ref.account).putExtra("room",ref.room).setData(android.net.Uri.parse("dpad-group://${ref.key}"))
             val open = PendingIntent.getActivity(context,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val name = DumberGroupStore(context).use { it.info(ref)?.name } ?: "Encrypted group"
-            val hideDetails = com.dpad.messaging.helpers.Prefs.get().lockScreenPrivacy == com.dpad.messaging.helpers.Prefs.PRIVACY_NONE
+            val hideDetails = runCatching { com.dpad.messaging.helpers.Prefs.get().lockScreenPrivacy }.getOrDefault(com.dpad.messaging.helpers.Prefs.PRIVACY_SENDER_ONLY) == com.dpad.messaging.helpers.Prefs.PRIVACY_NONE
             val notification = NotificationCompat.Builder(context,App.CHANNEL_MESSAGES).setSmallIcon(R.drawable.ic_new_message)
                 .setContentTitle(if (hideDetails) context.getString(R.string.app_name) else name)
                 .setContentText(if (hideDetails) context.getString(R.string.new_message) else "New encrypted group message")
