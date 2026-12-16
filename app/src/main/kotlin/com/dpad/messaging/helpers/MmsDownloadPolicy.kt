@@ -27,63 +27,82 @@ object MmsDownloadPolicy {
     /** Starts the platform download when this row is a pending notification. */
     fun downloadPending(context: Context, messageId: Long, fallbackSubscriptionId: Int = -1): Boolean {
         val uri = Uri.parse("content://mms/$messageId")
-        val pending = context.contentResolver.query(
-            uri,
-            arrayOf(
-                COLUMN_MESSAGE_TYPE,
-                COLUMN_MESSAGE_BOX,
-                COLUMN_CONTENT_LOCATION,
-                COLUMN_TRANSACTION_ID,
-                Telephony.Mms.SUBSCRIPTION_ID
-            ),
-            null,
-            null,
-            null
-        )?.use { cursor ->
-            if (!cursor.moveToFirst() ||
-                cursor.getInt(0) != PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND ||
-                cursor.getInt(1) != 1
-            ) {
-                return@use null
+        val pending = try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    COLUMN_MESSAGE_TYPE,
+                    COLUMN_MESSAGE_BOX,
+                    COLUMN_CONTENT_LOCATION,
+                    COLUMN_TRANSACTION_ID,
+                    Telephony.Mms.SUBSCRIPTION_ID
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst() ||
+                    cursor.getInt(0) != PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND ||
+                    cursor.getInt(1) != 1
+                ) {
+                    return@use null
+                }
+                val location = cursor.getString(2).orEmpty()
+                if (location.isBlank()) return@use null
+                val subscriptionId = if (!cursor.isNull(4)) cursor.getInt(4) else fallbackSubscriptionId
+                PendingDownload(
+                    location = location,
+                    transactionId = cursor.getString(3).orEmpty(),
+                    subscriptionId = subscriptionId
+                )
             }
-            val location = cursor.getString(2).orEmpty()
-            if (location.isBlank()) return@use null
-            val subscriptionId = if (!cursor.isNull(4)) cursor.getInt(4) else fallbackSubscriptionId
-            PendingDownload(
-                location = location,
-                transactionId = cursor.getString(3).orEmpty(),
-                subscriptionId = subscriptionId
-            )
+        } catch (error: Exception) {
+            android.util.Log.e("DPAD_MSG", "Could not read pending MMS $messageId", error)
+            null
         } ?: return false
 
-        DownloadManager.getInstance().downloadMultimediaMessage(
-            context,
-            pending.location,
-            pending.transactionId,
-            uri,
-            true,
-            pending.subscriptionId
-        )
-        return true
+        return try {
+            DownloadManager.getInstance().downloadMultimediaMessage(
+                context,
+                pending.location,
+                pending.transactionId,
+                uri,
+                true,
+                pending.subscriptionId
+            )
+            true
+        } catch (error: RuntimeException) {
+            android.util.Log.e("DPAD_MSG", "Could not start pending MMS download $messageId", error)
+            false
+        }
     }
 
     /** Starts every pending MMS download; returns how many were started. */
     fun downloadPending(context: Context): Int {
         var started = 0
-        context.contentResolver.query(
-            Uri.parse("content://mms"),
-            arrayOf("_id", Telephony.Mms.SUBSCRIPTION_ID),
-            "$COLUMN_MESSAGE_TYPE = ? AND $COLUMN_MESSAGE_BOX = ? AND thread_id != ?",
-            arrayOf(
-                PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND.toString(), "1",
-                Long.MAX_VALUE.toString()
-            ),
-            "date ASC"
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val messageId = cursor.getLong(0)
-                val subscriptionId = if (!cursor.isNull(1)) cursor.getInt(1) else -1
-                if (downloadPending(context, messageId, subscriptionId)) started++
+        val pending = mutableListOf<Pair<Long, Int>>()
+        runCatching {
+            context.contentResolver.query(
+                Uri.parse("content://mms"),
+                arrayOf("_id", Telephony.Mms.SUBSCRIPTION_ID),
+                "$COLUMN_MESSAGE_TYPE = ? AND $COLUMN_MESSAGE_BOX = ? AND thread_id != ?",
+                arrayOf(
+                    PduHeaders.MESSAGE_TYPE_NOTIFICATION_IND.toString(), "1",
+                    Long.MAX_VALUE.toString()
+                ),
+                "date ASC"
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val messageId = cursor.getLong(0)
+                    val subscriptionId = if (!cursor.isNull(1)) cursor.getInt(1) else -1
+                    pending += messageId to subscriptionId
+                }
+            }
+        }
+        pending.forEach { (messageId, subscriptionId) ->
+            if (downloadPending(context, messageId, subscriptionId)) {
+                started++
+                cancelPendingNotification(context, messageId)
             }
         }
         return started

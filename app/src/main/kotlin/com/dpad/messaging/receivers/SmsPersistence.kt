@@ -16,17 +16,53 @@ internal object SmsPersistence {
         val inserted: Boolean
     )
 
-    @Synchronized
+    private val lock = Any()
+
     fun store(
         context: Context,
         address: String,
         body: String,
         timestamp: Long,
-        subscriptionId: Int
+        subscriptionId: Int,
+        deliveryId: String? = null
+    ): StoredSms = synchronized(lock) {
+        storeLocked(context, address, body, timestamp, subscriptionId, deliveryId)
+    }
+
+    private fun storeLocked(
+        context: Context,
+        address: String,
+        body: String,
+        timestamp: Long,
+        subscriptionId: Int,
+        deliveryId: String?
     ): StoredSms {
         val resolvedThreadId = resolveThreadId(context, address)
-        findStoredSms(context, address, body, timestamp, resolvedThreadId)?.let { existing ->
-            return repairStoredBody(context, existing, body, inserted = false)
+        val prefs = deliveryId?.takeIf { it.isNotBlank() }?.let {
+            context.applicationContext.getSharedPreferences("sms_delivery_ids", Context.MODE_PRIVATE)
+        }
+        if (prefs != null && deliveryId != null) {
+            val recordedId = prefs.getLong(deliveryId, -1L)
+            if (recordedId > 0L) {
+                val existingUri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, recordedId)
+                readStoredSms(context, existingUri)?.let { existing ->
+                    return repairStoredBody(context, existing, body, inserted = false)
+                }
+                prefs.edit().remove(deliveryId).apply()
+            } else if (recordedId == 0L) {
+                findStoredSms(context, address, body, timestamp, resolvedThreadId)?.let { existing ->
+                    prefs.edit().putLong(deliveryId, existing.id).commit()
+                    return repairStoredBody(context, existing, body, inserted = true)
+                }
+            } else {
+                // Claim this delivery before writing so a retry/fallback race can
+                // tell its own row apart from a distinct identical message.
+                prefs.edit().putLong(deliveryId, 0L).commit()
+            }
+        } else {
+            findStoredSms(context, address, body, timestamp, resolvedThreadId)?.let { existing ->
+                return repairStoredBody(context, existing, body, inserted = false)
+            }
         }
 
         val values = ContentValues().apply {
@@ -42,15 +78,21 @@ internal object SmsPersistence {
         }
         val insertedUri = context.contentResolver.insert(Telephony.Sms.CONTENT_URI, values)
         if (insertedUri != null) {
-            readStoredSms(context, insertedUri)?.let {
-                return repairStoredBody(context, it, body, inserted = true)
+            readStoredSms(context, insertedUri)?.let { stored ->
+                if (prefs != null && deliveryId != null) {
+                    prefs.edit().putLong(deliveryId, stored.id).commit()
+                }
+                return repairStoredBody(context, stored, body, inserted = true)
             }
         }
 
         // Some OEM providers commit and then return null. Read back before retrying
         // so WorkManager cannot create a duplicate on its next attempt.
-        findStoredSms(context, address, body, timestamp, resolvedThreadId)?.let {
-            return repairStoredBody(context, it, body, inserted = false)
+        findStoredSms(context, address, body, timestamp, resolvedThreadId)?.let { stored ->
+            if (prefs != null && deliveryId != null) {
+                prefs.edit().putLong(deliveryId, stored.id).commit()
+            }
+            return repairStoredBody(context, stored, body, inserted = true)
         }
         error("Telephony provider did not store incoming SMS")
     }

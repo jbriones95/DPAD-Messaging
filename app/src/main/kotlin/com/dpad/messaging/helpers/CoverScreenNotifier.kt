@@ -28,7 +28,8 @@ object CoverScreenNotifier {
     private const val MAX_CHARS = 120
 
     private val main = Handler(Looper.getMainLooper())
-    private val active = LinkedHashMap<Int, String>()
+    private data class Alert(val sender: String, val body: String, val forceFull: Boolean = false)
+    private val active = LinkedHashMap<Int, Alert>()
     private var screenReceiver: BroadcastReceiver? = null
     private var coverCallback: Any? = null
     private var lastShownAt = 0L
@@ -42,9 +43,22 @@ object CoverScreenNotifier {
     fun notify(context: Context, id: Int, text: String) {
         val app = context.applicationContext
         main.post {
-            active[id] = text
+            val alert = Alert(app.getString(R.string.app_name), text, forceFull = true)
+            active.remove(id)
+            active[id] = alert
             startWatching(app)
-            show(app, id, text)
+            show(app, id, alert)
+        }
+    }
+
+    fun notifyMessage(context: Context, id: Int, sender: String, body: String) {
+        val app = context.applicationContext
+        main.post {
+            val alert = Alert(sender, body)
+            active.remove(id)
+            active[id] = alert
+            startWatching(app)
+            show(app, id, alert)
         }
     }
 
@@ -60,10 +74,18 @@ object CoverScreenNotifier {
         }
     }
 
-    private fun show(context: Context, id: Int, text: String) {
+    private fun formatAlert(context: Context, alert: Alert): String = when {
+        alert.forceFull -> alert.body
+        Prefs.get().lockScreenPrivacy == Prefs.PRIVACY_NONE ->
+            context.getString(R.string.new_message)
+        Prefs.get().lockScreenPrivacy == Prefs.PRIVACY_SENDER_ONLY -> alert.sender
+        else -> "${alert.sender}: ${alert.body}"
+    }
+
+    private fun show(context: Context, id: Int, alert: Alert) {
         lastShownAt = SystemClock.elapsedRealtime()
         val time = DateFormat.getTimeFormat(context).format(Date())
-        val line = "$time · ${text.take(MAX_CHARS)}"
+        val line = "$time · ${formatAlert(context, alert).take(MAX_CHARS)}"
         post(context, id, line, CARD_DURATION_MS)
     }
 

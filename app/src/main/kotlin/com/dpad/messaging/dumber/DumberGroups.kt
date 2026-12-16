@@ -44,10 +44,12 @@ object DumberGroups {
                         .putExtra("account",ref.account).putExtra("room",ref.room)
                         .setData(android.net.Uri.parse("dpad-group://${ref.key}"))
                     val open = PendingIntent.getActivity(context,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    val hideDetails = com.dpad.messaging.helpers.Prefs.get().lockScreenPrivacy == com.dpad.messaging.helpers.Prefs.PRIVACY_NONE
                     val notification = NotificationCompat.Builder(context,App.CHANNEL_MESSAGES)
                         .setSmallIcon(R.drawable.ic_new_message)
-                        .setContentTitle(info.name ?: context.getString(R.string.dumber_group_details))
-                        .setContentText(context.getString(R.string.dumber_group_invited))
+                        .setContentTitle(if (hideDetails) context.getString(R.string.app_name) else (info.name ?: context.getString(R.string.dumber_group_details)))
+                        .setContentText(if (hideDetails) context.getString(R.string.new_message) else context.getString(R.string.dumber_group_invited))
+                        .setVisibility(if (hideDetails) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE)
                         .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build()
                     runCatching {
                         manager.notify(ref.key, INVITATION_NOTIFICATION, notification)
@@ -154,8 +156,12 @@ object DumberGroups {
             val intent = Intent(context,DumberGroupActivity::class.java).putExtra("account",ref.account).putExtra("room",ref.room).setData(android.net.Uri.parse("dpad-group://${ref.key}"))
             val open = PendingIntent.getActivity(context,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val name = DumberGroupStore(context).use { it.info(ref)?.name } ?: "Encrypted group"
-            val notification = NotificationCompat.Builder(context,App.CHANNEL_MESSAGES).setSmallIcon(R.drawable.ic_new_message).setContentTitle(name)
-                .setContentText("New encrypted group message").setContentIntent(open).setAutoCancel(true).build()
+            val hideDetails = com.dpad.messaging.helpers.Prefs.get().lockScreenPrivacy == com.dpad.messaging.helpers.Prefs.PRIVACY_NONE
+            val notification = NotificationCompat.Builder(context,App.CHANNEL_MESSAGES).setSmallIcon(R.drawable.ic_new_message)
+                .setContentTitle(if (hideDetails) context.getString(R.string.app_name) else name)
+                .setContentText(if (hideDetails) context.getString(R.string.new_message) else "New encrypted group message")
+                .setVisibility(if (hideDetails) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE)
+                .setContentIntent(open).setAutoCancel(true).build()
             runCatching { context.getSystemService(NotificationManager::class.java).notify(ref.key,51002,notification) }
         }
         return true

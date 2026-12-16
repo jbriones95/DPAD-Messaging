@@ -19,7 +19,7 @@ import com.dpad.messaging.models.*
         BlockedKeyword::class,
         BlockedNumber::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class MessagesDatabase : RoomDatabase() {
@@ -196,6 +196,21 @@ abstract class MessagesDatabase : RoomDatabase() {
             db.execSQL("DROP TABLE `recycle_bin_messages_v6`")
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Preserve SIM/status/encryption metadata in recycle snapshots.
+                if (!hasColumn(db, "recycle_bin_messages", "subscription_id")) {
+                    db.execSQL("ALTER TABLE `recycle_bin_messages` ADD COLUMN `subscription_id` INTEGER NOT NULL DEFAULT -1")
+                }
+                if (!hasColumn(db, "recycle_bin_messages", "status")) {
+                    db.execSQL("ALTER TABLE `recycle_bin_messages` ADD COLUMN `status` INTEGER NOT NULL DEFAULT -1")
+                }
+                if (!hasColumn(db, "recycle_bin_messages", "is_encrypted")) {
+                    db.execSQL("ALTER TABLE `recycle_bin_messages` ADD COLUMN `is_encrypted` INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
+
         private fun hasColumn(
             db: SupportSQLiteDatabase,
             table: String,
@@ -233,6 +248,7 @@ abstract class MessagesDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_6_7)
                 .addMigrations(MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9)
+                .addMigrations(MIGRATION_9_10)
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
         }

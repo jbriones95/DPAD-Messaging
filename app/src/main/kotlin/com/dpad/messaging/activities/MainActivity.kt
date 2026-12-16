@@ -81,6 +81,7 @@ class MainActivity : BaseActivity() {
     private var conversationDataDirty = true
     private var conversationChangeGeneration = 0L
     private var providerObserverRegistered = false
+    private var defaultSmsPromptShown = false
 
     private val providerObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
@@ -93,17 +94,23 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    // Only core telephony permissions may block the inbox. Contacts, phone
+    // state, and notifications enrich/degrade gracefully, and photo access is
+    // requested lazily by the picker (including Android 14 partial access).
+    private val corePermissions = listOf(
+        Manifest.permission.READ_SMS,
+        Manifest.permission.SEND_SMS,
+        Manifest.permission.RECEIVE_SMS,
+        Manifest.permission.RECEIVE_MMS,
+        Manifest.permission.RECEIVE_WAP_PUSH
+    )
+
     private val requiredPermissions = buildList {
-        add(Manifest.permission.READ_SMS)
-        add(Manifest.permission.SEND_SMS)
-        add(Manifest.permission.RECEIVE_SMS)
-        add(Manifest.permission.RECEIVE_MMS)
-        add(Manifest.permission.RECEIVE_WAP_PUSH)
+        addAll(corePermissions)
         add(Manifest.permission.READ_CONTACTS)
         add(Manifest.permission.READ_PHONE_STATE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             add(Manifest.permission.POST_NOTIFICATIONS)
-            add(Manifest.permission.READ_MEDIA_IMAGES)
         }
     }
 
@@ -123,10 +130,10 @@ class MainActivity : BaseActivity() {
                 // Role granted — re-check and refresh UI
                 checkDefaultSmsApp()
                 loadConversations()
-            } else {
-                // User declined — don't ask again
-                Prefs.get().defaultSmsDismissed = true
             }
+            // A canceled request must not permanently disable the requirement:
+            // the prompt may be shown again on a later cold start, and the
+            // Closed-phone messaging screen always offers it manually.
         }
 
         setupConversationList()
@@ -149,6 +156,8 @@ class MainActivity : BaseActivity() {
         super.onResume()
         isActivityResumed = true
         EventBus.getDefault().register(this)
+        // Registration can fail before permissions exist; retry every resume.
+        registerProviderObserver()
         applyAccent()
         refreshConversationList()
         checkDefaultSmsApp()
@@ -323,7 +332,15 @@ class MainActivity : BaseActivity() {
     // ─── Data loading ───────────────────────────────────────────────────────
 
     private fun loadConversations(forceRefresh: Boolean = false) {
-        if (!hasRequiredPermissions()) return
+        if (!hasRequiredPermissions()) {
+            conversationLoadError = true
+            binding.loadingConversations.visibility = View.GONE
+            binding.conversationError.visibility = View.VISIBLE
+            binding.tvEmpty.visibility = View.GONE
+            binding.rvConversations.visibility = View.INVISIBLE
+            binding.btnRetryConversations.requestFocus()
+            return
+        }
         if (loadConversationsJob?.isActive == true) {
             conversationRefreshPending = true
             return
@@ -397,6 +414,7 @@ class MainActivity : BaseActivity() {
                     binding.btnRetryConversations.requestFocus()
                     binding.tvEmpty.visibility = View.GONE
                     binding.rvConversations.visibility = View.INVISIBLE
+                    binding.btnRetryConversations.requestFocus()
                 } else {
                     Snackbar.make(binding.root, R.string.conversations_load_failed, Snackbar.LENGTH_LONG).show()
                 }
@@ -513,13 +531,18 @@ class MainActivity : BaseActivity() {
         lifecycleScope.launch {
             val pinnedIds = Prefs.get().getPinnedThreadIds()
             val mutedIds = Prefs.get().getMutedThreadIds()
-            val all = ConversationCache.get() ?: withContext(Dispatchers.IO) {
-                getConversationsFromTelephony(
-                    App.get().contactHelper,
-                    pinnedIds,
-                    mutedThreadIds = mutedIds
-                )
-            }.also { ConversationCache.put(it) }
+            val all = try {
+                ConversationCache.get() ?: withContext(Dispatchers.IO) {
+                    getConversationsFromTelephony(
+                        App.get().contactHelper,
+                        pinnedIds,
+                        mutedThreadIds = mutedIds
+                    )
+                }.also { ConversationCache.put(it) }
+            } catch (e: Exception) {
+                Snackbar.make(binding.root, R.string.conversations_load_failed, Snackbar.LENGTH_LONG).show()
+                return@launch
+            }
             displayConversations(all, focusResults = true)
         }
     }
@@ -535,13 +558,18 @@ class MainActivity : BaseActivity() {
         lifecycleScope.launch {
             val pinnedIds = Prefs.get().getPinnedThreadIds()
             val mutedIds = Prefs.get().getMutedThreadIds()
-            val all = ConversationCache.get() ?: withContext(Dispatchers.IO) {
-                getConversationsFromTelephony(
-                    App.get().contactHelper,
-                    pinnedIds,
-                    mutedThreadIds = mutedIds
-                )
-            }.also { ConversationCache.put(it) }
+            val all = try {
+                ConversationCache.get() ?: withContext(Dispatchers.IO) {
+                    getConversationsFromTelephony(
+                        App.get().contactHelper,
+                        pinnedIds,
+                        mutedThreadIds = mutedIds
+                    )
+                }.also { ConversationCache.put(it) }
+            } catch (e: Exception) {
+                Snackbar.make(binding.root, R.string.conversations_load_failed, Snackbar.LENGTH_LONG).show()
+                return@launch
+            }
             displayConversations(all)
         }
     }
@@ -841,6 +869,17 @@ class MainActivity : BaseActivity() {
         binding.toolbar.visibility = if (selecting) View.GONE else View.VISIBLE
         binding.selectionToolbar.visibility = if (selecting) View.VISIBLE else View.GONE
         binding.tvSelectionCount.text = getString(R.string.selection_count, selectedThreadIds.size)
+        if (selecting) {
+            binding.btnSelectionArchive.requestFocus()
+        } else {
+            binding.root.post {
+                if (conversationsAdapter.currentList.isNotEmpty()) {
+                    binding.rvConversations.focusItem(0)
+                } else {
+                    binding.btnNewConversation.requestFocus()
+                }
+            }
+        }
     }
 
     private fun archiveSelected() {
@@ -1003,7 +1042,7 @@ class MainActivity : BaseActivity() {
     // ─── Permissions ────────────────────────────────────────────────────────
 
     private fun hasRequiredPermissions(): Boolean {
-        return requiredPermissions.all {
+        return corePermissions.all {
             ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
         }
     }
@@ -1028,7 +1067,7 @@ class MainActivity : BaseActivity() {
     }
 
     private fun checkDefaultSmsApp() {
-        if (Prefs.get().defaultSmsDismissed) return
+        if (Prefs.get().defaultSmsDismissed || defaultSmsPromptShown) return
 
         val isDefault = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roleManager = getSystemService(RoleManager::class.java)
@@ -1043,6 +1082,7 @@ class MainActivity : BaseActivity() {
     }
 
     private fun requestDefaultSmsApp() {
+        defaultSmsPromptShown = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roleManager = getSystemService(RoleManager::class.java)
             if (!roleManager.isRoleHeld(RoleManager.ROLE_SMS)) {
@@ -1053,7 +1093,11 @@ class MainActivity : BaseActivity() {
             val intent = Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
                 putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, packageName)
             }
-            startActivity(intent)
+            try {
+                startActivity(intent)
+            } catch (_: android.content.ActivityNotFoundException) {
+                // Older OEM builds may not expose the change-default activity.
+            }
         }
     }
 

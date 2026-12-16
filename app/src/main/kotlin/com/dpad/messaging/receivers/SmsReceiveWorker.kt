@@ -49,7 +49,8 @@ class SmsReceiveWorker(
                 address,
                 body,
                 timestamp,
-                inputData.getInt(KEY_SUBSCRIPTION_ID, -1)
+                inputData.getInt(KEY_SUBSCRIPTION_ID, -1),
+                inputData.getString(KEY_DELIVERY_ID)
             )
             Result.success()
         } catch (cancelled: CancellationException) {

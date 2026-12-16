@@ -64,19 +64,40 @@ class SmsReceiver : BroadcastReceiver() {
                     timeoutRef.get()?.let { handler.removeCallbacks(it) }
                     Log.e(TAG, "WorkManager enqueue failed; writing SMS directly", error)
                     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                        try {
-                            SmsReceiveProcessor.process(
-                                context,
-                                address,
-                                body,
-                                timestamp,
-                                subscriptionId
-                            )
-                        } catch (fallbackError: Throwable) {
-                            Log.e(TAG, "Direct SMS receive fallback failed", fallbackError)
-                        } finally {
-                            finishOnce()
+                        var lastError: Throwable? = null
+                        var storedSuccessfully = false
+                        repeat(3) { attempt ->
+                            try {
+                                SmsReceiveProcessor.process(
+                                    context,
+                                    address,
+                                    body,
+                                    timestamp,
+                                    subscriptionId,
+                                    deliveryId
+                                )
+                                storedSuccessfully = true
+                            } catch (fallbackError: Throwable) {
+                                lastError = fallbackError
+                                if (attempt < 2) kotlinx.coroutines.delay(500L * (attempt + 1))
+                            }
                         }
+                        if (!storedSuccessfully) {
+                            Log.e(TAG, "Direct SMS receive fallback failed after retries", lastError)
+                            runCatching {
+                                SmsReceiveWorker.enqueue(
+                                    context,
+                                    address,
+                                    body,
+                                    timestamp,
+                                    subscriptionId,
+                                    deliveryId
+                                )
+                            }.onFailure {
+                                Log.e(TAG, "Unable to re-queue SMS receive work", it)
+                            }
+                        }
+                        finishOnce()
                     }
                 }
             }

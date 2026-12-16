@@ -11,7 +11,7 @@ android {
     namespace = "com.klinker.android.send_message"
 
     defaultConfig {
-        minSdk = 26
+        minSdk = 23
     }
 
     lint {

@@ -1,7 +1,9 @@
 package com.dpad.messaging.helpers
 
 import android.content.Context
+import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -15,9 +17,14 @@ class BackupWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        createForegroundInfo(0, inputData.getString(KEY_OPERATION) ?: OP_BACKUP)
+
     override suspend fun doWork(): Result {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: return Result.failure()
         val operation = inputData.getString(KEY_OPERATION) ?: return Result.failure()
+        runCatching { setForeground(createForegroundInfo(0, operation)) }
+
         return try {
             setForeground(createForegroundInfo(0, operation))
             if (operation == OP_BACKUP) {
@@ -55,7 +62,15 @@ class BackupWorker(
             .setProgress(100, progress, progress == 0)
             .setOngoing(true)
             .build()
-        return ForegroundInfo(NOTIFICATION_ID, notification)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ForegroundInfo(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            )
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun showCompletion(operation: String, success: Boolean) {
@@ -95,7 +110,7 @@ class BackupWorker(
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "dpad-backup-$operation",
-                androidx.work.ExistingWorkPolicy.REPLACE,
+                androidx.work.ExistingWorkPolicy.KEEP,
                 request
             )
         }

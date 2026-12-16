@@ -79,7 +79,10 @@ object DumberMessages {
     suspend fun sync(context: Context, account: String, client: ChatApi = DumberCore.client(context,account)) = withContext(Dispatchers.IO) {
         syncLocks.getOrPut(account) { Mutex() }.withLock {
             if (!DumberAccount.enabled(context, account)) return@withLock
-            val cutoff = DumberAccount.state(context, account).getLong("connected_at")
+            // Server timestamps vs device wall clock: allow 1h skew so a
+            // fast device clock cannot silently drop new messages. Missing
+            // legacy values default to 0 instead of throwing every sync.
+            val cutoff = DumberAccount.state(context, account).optLong("connected_at", 0L) - 3_600_000L
             DumberInbox(context, account).use { queue ->
                 val response = client.sync()
                 // Durably enqueue before any fallible step: the Rust cursor has
@@ -91,23 +94,30 @@ object DumberMessages {
                 if (!DumberAccount.enabled(context, account)) return@withLock
                 val conversations = runCatching { client.conversations().associateBy { it.id } }
                     .getOrDefault(emptyMap()).toMutableMap()
+                val pendingJoins = mutableSetOf<String>()
                 for(update in response.conversations) {
                     val info = update.conversation
                     val id = info.id
                     conversations[id] = info
-                    if(info.kind == ConversationKind.DIRECT && info.membership == Membership.INVITED) {
-                        val phone = info.participants.singleOrNull()?.phone
-                        if(phone != null && SmsWhitelistManager.check(context,phone).allowed) {
-                            runCatching { client.join(id) }
-                                .onFailure { e -> android.util.Log.w("DPAD_MSG", "DumberMessages: auto-join failed for $id", e) }
-                        }
-                    }
+                    val phone = info.participants.singleOrNull()?.phone
+                    if(info.kind == ConversationKind.DIRECT && info.membership == Membership.INVITED &&
+                        phone != null && SmsWhitelistManager.check(context,phone).allowed) pendingJoins += id
                 }
+                // Best-effort joins, plus retry of still-invited cached directs
+                // (an empty later sync carries no update for a stuck invite).
+                conversations.forEach { (id, info) ->
+                    val phone = info.participants.singleOrNull()?.phone
+                    if(info.kind == ConversationKind.DIRECT && info.membership == Membership.INVITED &&
+                        phone != null && SmsWhitelistManager.check(context,phone).allowed) pendingJoins += id
+                }
+                pendingJoins.forEach { id -> runCatching { client.join(id) }.onFailure { android.util.Log.w("DPAD_MSG", "Join retry deferred for $id", it) } }
                 // The core's cursor may already have consumed an invitation before
                 // an app update or a local write failure. Reconcile its durable
                 // metadata too; an empty incremental sync must not hide invitations.
                 for ((id, info) in conversations) {
-                    if (info.kind == ConversationKind.GROUP) DumberGroups.observe(context, GroupReference(account,id), info)
+                    if (info.kind == ConversationKind.GROUP) runCatching {
+                        DumberGroups.observe(context, GroupReference(account,id), info)
+                    }.onFailure { android.util.Log.e("DPAD_MSG", "Group observe failed for $id", it) }
                 }
                 for((id,storedEvent) in queue.pending()) {
                     if(!storedEvent.encrypted) continue
@@ -133,7 +143,9 @@ object DumberMessages {
                     val outgoing = sender.id == account
                     val peer = if(outgoing) info.participants.singleOrNull() else sender
                     val phone = peer?.phone ?: continue
-                    storeLock.withLock { store(context,queue,id,event,phone,!outgoing,account,subscription=DumberAccount.subscription(context,account)) }
+                    runCatching {
+                        storeLock.withLock { store(context,queue,id,event,phone,!outgoing,account,subscription=DumberAccount.subscription(context,account)) }
+                    }.onFailure { android.util.Log.e("DPAD_MSG", "Failed to store event ${event.eventId}", it) }
                 }
             }
         }

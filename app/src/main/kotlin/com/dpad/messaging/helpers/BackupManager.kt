@@ -59,16 +59,28 @@ object BackupManager {
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun backupToUri(context: Context, uri: Uri, onProgress: suspend (Int) -> Unit) {
         val data = collectData()
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: error("Unable to open backup destination")
-        output.use { raw ->
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            raw.write(cipher.iv)
-            onProgress(20)
-            CipherOutputStream(raw, cipher).use { encrypted ->
-                encrypted.write(json.encodeToString(data).toByteArray(Charsets.UTF_8))
+        // Encrypt into a temp file first. Opening the destination URI with
+        // "w" truncates it immediately, so a failure mid-encryption would
+        // destroy a previous good backup; copy only on complete success.
+        val temp = java.io.File(context.cacheDir, "backup-${System.currentTimeMillis()}.tmp")
+        try {
+            temp.outputStream().use { raw ->
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+                raw.write(cipher.iv)
+                onProgress(20)
+                CipherOutputStream(raw, cipher).use { encrypted ->
+                    encrypted.write(json.encodeToString(data).toByteArray(Charsets.UTF_8))
+                }
             }
+            onProgress(70)
+            val output = context.contentResolver.openOutputStream(uri)
+                ?: error("Unable to open backup destination")
+            output.use { dest ->
+                temp.inputStream().use { it.copyTo(dest) }
+            }
+        } finally {
+            runCatching { temp.delete() }
         }
         onProgress(100)
     }
@@ -263,6 +275,19 @@ object BackupManager {
             MessageCache.clear()
             MmsPartCache.clear()
             com.dpad.messaging.receivers.RescheduleAlarmsReceiver.reschedulePending(context)
+
+            // Re-arm alarms for restored future scheduled messages and drop
+            // stale in-memory caches so the UI reflects restored data.
+            val now = System.currentTimeMillis()
+            data.messages.filter { it.isScheduled && (it.scheduledDate ?: 0L) > now }
+                .forEach { msg ->
+                    msg.scheduledDate?.let { trigger ->
+                        ScheduledMessageScheduler.scheduleMessage(App.get(), msg.id, trigger)
+                    }
+                }
+            MessageCache.clear()
+            MmsPartCache.clear()
+            ConversationCache.invalidate()
 
             return BackupResult(true, "Restored ${data.messages.size} messages, ${data.conversations.size} conversations")
         } catch (e: Exception) {

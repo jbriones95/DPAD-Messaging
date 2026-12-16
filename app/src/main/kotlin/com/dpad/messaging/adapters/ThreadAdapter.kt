@@ -39,11 +39,15 @@ import java.util.Locale
 class ThreadAdapter(
     private val onMessageLongClick: (Message) -> Unit,
     private val onAttachmentAction: (MmsAttachment) -> Unit = {},
-    private val threadNumbers: List<String> = emptyList(),
+    var threadNumbers: List<String> = emptyList(),
     private val onMessageFocused: (Message, Int, Int) -> Unit = { _, _, _ -> },
     private val onMessageClick: ((Message) -> Unit)? = null,
     private val messageStateLabel: (Message) -> String? = { null }
 ) : ListAdapter<ThreadItem, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
+
+    // Instance-owned (not static) so recycled attachment views cannot retain
+    // a destroyed Activity's context in a process-wide pool.
+    private val attachmentPool = RecyclerView.RecycledViewPool()
 
     private var audioPlayer: MediaPlayer? = null
     private var messageOrdinals = IntArray(0)
@@ -88,7 +92,6 @@ class ThreadAdapter(
         private const val VIEW_TYPE_SENDING = 3
         private const val VIEW_TYPE_FAILED = 4
         private const val MESSAGE_GROUP_GAP_MS = 5 * 60 * 1000L
-        private val attachmentPool = RecyclerView.RecycledViewPool()
 
         private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<ThreadItem>() {
             override fun areItemsTheSame(old: ThreadItem, new: ThreadItem): Boolean = when {
@@ -182,12 +185,19 @@ class ThreadAdapter(
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
+        // If the playing audio's label is being recycled, stop playback so
+        // progress updates cannot land on an unrelated message row.
+        val label = playingLabel
+        if (label != null && holder.itemView === label.rootView) stopAudio()
         val rv = holder.itemView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.rv_attachments)
         if (rv != null) {
-            // Keep the child adapter and shared pool alive for recycled holders.
+            // Keep the child adapter and pool alive for recycled holders.
             rv.scrollToPosition(0)
         }
     }
+
+    /** Called on Activity pause: background audio must not keep playing. */
+    fun stopAudioPlayback() = stopAudio()
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         stopAudio()
@@ -484,14 +494,27 @@ class ThreadAdapter(
                 )
             }
         }
-        updateTextColors(bubble.hasFocus())
-        bubble.setOnFocusChangeListener { _, hasFocus ->
+        updateTextColors(bubble.hasFocus() || bodyViews.any { it.hasFocus() })
+        val onBubbleFocusChange = View.OnFocusChangeListener { _, hasFocus ->
             updateTextColors(hasFocus)
-            if (!hasFocus) return@setOnFocusChangeListener
+            bubble.isSelected = hasFocus
+            if (!hasFocus) return@OnFocusChangeListener
             val position = positionProvider()
-            if (position == RecyclerView.NO_POSITION) return@setOnFocusChangeListener
-            val messageNumber = messageOrdinals.getOrNull(position) ?: return@setOnFocusChangeListener
+            if (position == RecyclerView.NO_POSITION) return@OnFocusChangeListener
+            val messageNumber = messageOrdinals.getOrNull(position) ?: return@OnFocusChangeListener
             onMessageFocused(message, messageNumber, totalMessageCount)
+        }
+        bubble.setOnFocusChangeListener(onBubbleFocusChange)
+        // Messages containing links make the body TextView the focusable view
+        // (the bubble is not focusable then). Mirror focus state and the
+        // long-press message menu onto the body so such messages stay
+        // fully manageable with the D-pad.
+        bodyViews.forEach { bodyView ->
+            bodyView.setOnFocusChangeListener(onBubbleFocusChange)
+            bodyView.setOnLongClickListener {
+                onMessageLongClick(message)
+                true
+            }
         }
     }
 
@@ -504,11 +527,22 @@ class ThreadAdapter(
             if (message.isMms) context.getString(R.string.attach)
             else context.getString(R.string.empty_message)
         }
-        val description = context.getString(
-            if (message.isIncoming) R.string.message_description_received
-            else R.string.message_description_sent,
+        val base = context.getString(
+            when {
+                message.type == Message.TYPE_FAILED -> R.string.message_description_failed
+                message.type == Message.TYPE_QUEUED -> R.string.message_description_scheduled
+                message.type == Message.TYPE_OUTBOX -> R.string.message_description_sending
+                message.isIncoming -> R.string.message_description_received
+                else -> R.string.message_description_sent
+            },
             body
         )
+        val meta = buildList {
+            if (message.isIncoming && message.senderName.isNotBlank()) add(message.senderName)
+            val time = formatTime(message.date)
+            if (time.isNotBlank()) add(time)
+        }
+        val description = if (meta.isEmpty()) base else "$base, ${meta.joinToString(", ")}"
         if (reactions.isEmpty()) return description
         return context.getString(
             R.string.message_reactions_description,
@@ -589,7 +623,7 @@ class ThreadAdapter(
 
         override fun onBindViewHolder(holder: AttachmentViewHolder, position: Int) {
             val attachment = attachments[position]
-            holder.itemView.contentDescription = attachmentDescription(attachment, position)
+            holder.itemView.contentDescription = attachmentDescription(holder.itemView.context, attachment, position)
             holder.label.text = attachment.fileName.ifBlank { attachment.mimeType.ifBlank { "Attachment" } }
             holder.itemView.setOnLongClickListener {
                 onAttachmentAction(attachment)
@@ -597,7 +631,7 @@ class ThreadAdapter(
             }
             holder.icon.apply {
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                    Glide.with(context).clear(this)
+                Glide.with(context).clear(this)
                     if (attachment.mimeType.startsWith("image/") || attachment.mimeType.isBlank()) {
                         Glide.with(context).load(attachment.contentUri)
                         .override(holder.icon.layoutParams.width, holder.icon.layoutParams.height)
@@ -721,14 +755,17 @@ class ThreadAdapter(
         return "${format(positionMs)} / ${format(durationMs)}"
     }
 
-    private fun attachmentDescription(attachment: MmsAttachment, position: Int): String {
-        val kind = when {
-            attachment.mimeType.startsWith("image/") -> "Image"
-            attachment.mimeType.startsWith("audio/") -> "Audio"
-            attachment.mimeType.startsWith("video/") -> "Video"
-            else -> "File"
-        }
-        return "$kind attachment, ${position + 1}"
+    private fun attachmentDescription(context: Context, attachment: MmsAttachment, position: Int): String {
+        val kind = context.getString(
+            when {
+                attachment.mimeType.startsWith("image/") -> R.string.attachment_kind_image
+                attachment.mimeType.startsWith("audio/") -> R.string.attachment_kind_audio
+                attachment.mimeType.startsWith("video/") -> R.string.attachment_kind_video
+                else -> R.string.attachment_kind_file
+            }
+        )
+        val name = attachment.fileName.ifBlank { kind }
+        return "$name, ${position + 1}"
     }
 
     inner class FailedViewHolder(

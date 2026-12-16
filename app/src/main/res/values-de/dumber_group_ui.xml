@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dumber_group_message_hint">Verschlüsselte Nachricht</string>
+    <string name="dumber_group_join">Gruppe beitreten</string>
+    <string name="dumber_group_decline">Einladung ablehnen</string>
+    <string name="dumber_group_details">Gruppendetails</string>
+    <string name="dumber_group_refresh">Aktualisieren</string>
+    <string name="dumber_group_pending">Ausstehend</string>
+    <string name="dumber_group_unknown_sender">Unbekannter Teilnehmer</string>
+    <string name="dumber_group_unable_to_decrypt">Entschlüsselung nicht möglich</string>
+    <string name="dumber_group_unsupported">Nicht unterstützte Nachricht</string>
+    <string name="dumber_group_unsent_count">Nicht gesendet (%1$d)</string>
+    <string name="dumber_group_disconnected">Verbinde das Originalkonto erneut</string>
+    <string name="dumber_group_invited">Gruppeneinladung</string>
+    <string name="dumber_group_left">Kein Gruppenmitglied mehr</string>
+    <string name="dumber_group_read_only">Senden ist nicht erlaubt</string>
+    <string name="dumber_group_options">Gruppenoptionen</string>
+    <string name="dumber_group_leave">Gruppe verlassen</string>
+    <string name="dumber_group_encryption_info">Gruppentexte sind Ende-zu-Ende verschlüsselt und fallen nie auf SMS/MMS zurück. Namen und Mitgliedschaft sind für den Server sichtbar. Neue Mitglieder sehen Nachrichten ab ihrem Beitritt.</string>
+    <string name="dumber_group_choose_participants">Teilnehmer auswählen oder ohne fortfahren und später einladen.</string>
+</resources>

@@ -12,6 +12,11 @@ fun getSecret(name: String): String? {
     return if (env.isNullOrBlank()) null else env
 }
 
+val releaseStoreFile = getSecret("RELEASE_STORE_FILE")
+val releaseStorePassword = getSecret("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = getSecret("RELEASE_KEY_ALIAS")
+val releaseKeyPassword = getSecret("RELEASE_KEY_PASSWORD")
+
 android {
     namespace = "com.dpad.messaging"
     compileSdk = 34
@@ -20,8 +25,8 @@ android {
         applicationId = "com.dpadsms"
         minSdk = 23
         targetSdk = 34
-        versionCode = getSecret("EXPERIMENTAL_VERSION_CODE")?.toIntOrNull() ?: 10525000
-        versionName = "0.5.24"
+        versionCode = getSecret("EXPERIMENTAL_VERSION_CODE")?.toIntOrNull() ?: 10526000
+        versionName = "0.5.25"
         // Creation and reception use the current typed group API.
         buildConfigField("boolean", "DUMBER_GROUP_CREATION", providers.gradleProperty("dumberGroupCreation").orElse("true").get())
         buildConfigField("String", "UPDATE_CHANNEL", "\"production\"")
@@ -35,10 +40,6 @@ android {
         arg("room.expandProjection", "true")
     }
 
-    val releaseStoreFile = getSecret("RELEASE_STORE_FILE")
-    val releaseStorePassword = getSecret("RELEASE_STORE_PASSWORD")
-    val releaseKeyAlias = getSecret("RELEASE_KEY_ALIAS")
-    val releaseKeyPassword = getSecret("RELEASE_KEY_PASSWORD")
     val hasReleaseSigning = listOf(
         releaseStoreFile,
         releaseStorePassword,
@@ -53,13 +54,10 @@ android {
                 storePassword = requireNotNull(releaseStorePassword)
                 keyAlias = requireNotNull(releaseKeyAlias)
                 keyPassword = requireNotNull(releaseKeyPassword)
-            } else {
-                val userHome = System.getProperty("user.home")
-                storeFile = file("$userHome/.android/debug.keystore")
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
             }
+            // No debug-keystore fallback: release/experimental artifacts are
+            // either signed with the real release key or not produced
+            // (guarded below). Silent debug-signed "releases" must be impossible.
         }
     }
 
@@ -107,7 +105,7 @@ android {
 
     lint {
         baseline = file("lint-baseline.xml")
-        abortOnError = false
+        abortOnError = true
         disable.add("Instantiatable")
     }
 
@@ -173,6 +171,17 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
 }
+
+gradle.startParameter.taskNames
+    .filter { Regex("(?i)(assemble|bundle)(release|experimental)").containsMatchIn(it) }
+    .forEach { requested ->
+        val signingReady = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+            .all { !it.isNullOrBlank() }
+        check(signingReady) {
+            "Release signing secrets (RELEASE_STORE_FILE/RELEASE_STORE_PASSWORD/" +
+                "RELEASE_KEY_ALIAS/RELEASE_KEY_PASSWORD) are required for $requested"
+        }
+    }
 
 // A clean checkout must include the encryption engine for every supported Android ABI.
 val buildDumberCore by tasks.registering(Exec::class) {

@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-sdk tools:overrideLibrary="com.klinker.android.send_message" />
 
     <!-- ─── SMS/MMS Permissions ─── -->
     <uses-permission android:name="android.permission.READ_SMS" />
@@ -322,7 +321,7 @@
              restart the app after process death, unlike a dynamic receiver. -->
         <receiver
             android:name=".receivers.LibraryMmsReceivedReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.dpad.messaging.action.MMS_DOWNLOADED" />
             </intent-filter>
@@ -350,6 +349,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".receivers.NotificationDismissReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".receivers.MarkAsReadReceiver"
             android:exported="false" />
 
@@ -363,7 +366,6 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />

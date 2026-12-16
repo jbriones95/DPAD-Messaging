@@ -96,6 +96,19 @@ pub struct Client {
     crypto_store: Option<(PathBuf, String)>,
 }
 
+/// Session homeservers carry bearer tokens: require HTTPS (loopback HTTP
+    /// is permitted only for local development servers).
+pub(crate) fn validate_homeserver(homeserver: &str) -> Result<()> {
+    let url = reqwest::Url::parse(homeserver)?;
+    if url.scheme() != "https"
+        && !(url.scheme() == "http"
+            && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "10.0.2.2" | "::1")))
+    {
+        bail!("Session homeserver must use HTTPS");
+    }
+    Ok(())
+}
+
 fn segment(value: &str) -> String {
     let mut url = reqwest::Url::parse("https://localhost/").unwrap();
     url.path_segments_mut().unwrap().push(value);
@@ -178,6 +191,7 @@ impl Client {
         path: &str,
         body: Option<Value>,
     ) -> Result<Value> {
+        validate_homeserver(&session.homeserver)?;
         self.request(
             method,
             &format!(
@@ -207,6 +221,7 @@ impl Client {
             None,
             Some(json!({"phone":phone,"code":code,"protocol":2})),
         )?)?;
+        validate_homeserver(&session.homeserver)?;
         session.phone = Some(phone.to_owned());
         Ok(session)
     }

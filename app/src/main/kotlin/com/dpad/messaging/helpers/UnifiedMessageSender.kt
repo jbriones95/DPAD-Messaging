@@ -235,6 +235,23 @@ object LibraryUnifiedMessageSender : UnifiedMessageSender {
         // MDM outgoing filter
         if (OutgoingFilter.checkAndRecord(context, listOf(phoneNumber), scheduledMessageId).isNotEmpty()) return false
 
+        // Multipart SMS must go through the legacy path: it sets per-part
+        // PendingIntents and EXTRA_PART_COUNT so sent/delivered callbacks are
+        // only finalized after every part reports.
+        val estimatedParts = runCatching {
+            android.telephony.SmsManager.getDefault().divideMessage(body)?.size ?: 1
+        }.getOrDefault(1)
+        if (estimatedParts > 1) {
+            return SmsSender.send(
+                context = context,
+                phoneNumber = phoneNumber,
+                body = body,
+                threadId = threadId,
+                subscriptionId = subscriptionId,
+                scheduledMessageId = scheduledMessageId
+            )
+        }
+
         val settings = KlinkerSettings().apply {
             // Transaction.settings is shared with the MMS WAP-push receiver.
             // Keep platform MMS receive enabled even when this transaction sends SMS.

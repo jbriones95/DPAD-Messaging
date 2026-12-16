@@ -63,7 +63,9 @@ object UpdateManager {
                 release.assets.firstOrNull { it.name == RELEASE_ASSET_NAME }
             }
                 ?: return Result.Error("The release APK was not found")
-            if (!asset.downloadUrl.startsWith(RELEASE_ASSET_PREFIX)) {
+            if (!asset.downloadUrl.startsWith(RELEASE_ASSET_PREFIX) ||
+                runCatching { URL(asset.downloadUrl).protocol == "https" }.getOrDefault(false) != true
+            ) {
                 return Result.Error("The release APK URL is not trusted")
             }
 
@@ -143,8 +145,10 @@ object UpdateManager {
         onProgress: suspend (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): File {
         val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val target = File(updateDir, "dpad-messaging-$versionName.apk")
-        val temporary = File(updateDir, "$versionName.apk.part")
+        // Tag-derived version names must never escape the update directory.
+        val safeVersion = versionName.replace(Regex("[^A-Za-z0-9._-]"), "_").trim('.', '_')
+        val target = File(updateDir, "dpad-messaging-$safeVersion.apk")
+        val temporary = File(updateDir, "$safeVersion.apk.part")
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
@@ -157,7 +161,8 @@ object UpdateManager {
                 if (input.responseCode !in 200..299) {
                     throw IllegalStateException("Download failed with HTTP ${input.responseCode}")
                 }
-                val totalBytes = input.contentLengthLong
+                @Suppress("DEPRECATION")
+                val totalBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) input.contentLengthLong else input.contentLength.toLong()
                 var downloadedBytes = 0L
                 var lastReportedBytes = 0L
                 temporary.outputStream().buffered().use { output ->
@@ -219,6 +224,30 @@ object UpdateManager {
         if (versionCode <= BuildConfig.VERSION_CODE) {
             throw IllegalStateException("The downloaded APK is not newer")
         }
+        // The APK must be signed by the same certificate(s) as the installed
+        // app. Android's installer enforces this too, but failing here keeps
+        // a mismatched artifact from ever being presented as an update.
+        val installedDigests = signingDigests(
+            context.packageManager.getPackageInfo(context.packageName, flags)
+        )
+        val downloadedDigests = signingDigests(info)
+        if (installedDigests.isEmpty() || downloadedDigests.intersect(installedDigests).isEmpty()) {
+            throw IllegalStateException("The downloaded APK is signed by a different key")
+        }
+    }
+
+    private fun signingDigests(info: android.content.pm.PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.toList().orEmpty()
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        return signatures.map { sig ->
+            digest.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     private fun signingCertificates(

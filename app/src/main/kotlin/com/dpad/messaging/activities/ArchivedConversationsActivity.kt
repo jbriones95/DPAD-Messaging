@@ -84,11 +84,14 @@ class ArchivedConversationsActivity : BaseActivity() {
                     .toSet()
                 // Pass all archived IDs as "pinned" = none; pass archived IDs as archivedThreadIds=none
                 // so excluded filter is empty, but set includeOnly to the archived IDs.
-                getConversationsFromTelephony(
-                    App.get().contactHelper,
-                    pinnedThreadIds = Prefs.get().getPinnedThreadIds(),
-                    archivedThreadIds = emptySet()   // don't exclude — we WANT archived ones
-                ).filter { it.threadId in archivedIds && it.threadId !in recycledConversationIds } +
+                runCatching {
+                    getConversationsFromTelephony(
+                        App.get().contactHelper,
+                        pinnedThreadIds = Prefs.get().getPinnedThreadIds(),
+                        archivedThreadIds = emptySet()   // don't exclude — we WANT archived ones
+                    )
+                }.getOrDefault(emptyList())
+                .filter { it.threadId in archivedIds && it.threadId !in recycledConversationIds } +
                     DumberGroupStore(this@ArchivedConversationsActivity).use { it.conversations(archived = true) }
             }
             adapter.submitList(archived)

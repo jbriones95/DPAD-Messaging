@@ -81,6 +81,7 @@ public class Transaction {
 
     private static final String TAG = "Transaction";
     public static Settings settings;
+    private final Settings transactionSettings;
     private Context context;
 
     private Intent explicitSentSmsReceiver;
@@ -119,7 +120,10 @@ public class Transaction {
      * @param settings is the settings object to process send requests through
      */
     public Transaction(Context context, Settings settings) {
-        this.settings = settings;
+        this.transactionSettings = settings;
+        if (Transaction.settings == null) {
+            Transaction.settings = settings;
+        }
         this.context = context;
 
         SMS_SENT = context.getPackageName() + SMS_SENT;
@@ -164,7 +168,7 @@ public class Transaction {
             RateController.init(context);
             DownloadManager.init(context);
 
-            if (!settings.getGroup()) {
+            if (!transactionSettings.getGroup()) {
                 // send individual MMS to each person in the group of addresses
                 for (String address : message.getAddresses()) {
                     sendMmsMessage(message.getText(), message.getFromAddress(), new String[]{address},
@@ -180,8 +184,8 @@ public class Transaction {
             String[] addresses = message.getAddresses();
             String text = message.getText();
             // add signature to original text to be saved in database (does not strip unicode for saving though)
-            if (!settings.getSignature().equals("")) {
-                text += "\n" + settings.getSignature();
+            if (!transactionSettings.getSignature().equals("")) {
+                text += "\n" + transactionSettings.getSignature();
             }
 
             if (addresses.length > 1) {
@@ -250,7 +254,7 @@ public class Transaction {
             final Parcelable sentMessageParcelable,
             final Parcelable deliveredParcelable
     ) throws Exception {
-        Log.v("send_transaction", "message text: " + text);
+        // Never log message bodies: release logs can leave the device.
         if (saveMessage) {
             // save the message for each of the addresses
             for (String address : addresses) {
@@ -275,13 +279,13 @@ public class Transaction {
             Calendar cal = Calendar.getInstance();
             ContentValues values = new ContentValues();
             values.put(Telephony.Sms.ADDRESS, address);
-            values.put(Telephony.Sms.BODY, settings.getStripUnicode() ? StripAccents.stripAccents(text) : text);
+            values.put(Telephony.Sms.BODY, transactionSettings.getStripUnicode() ? StripAccents.stripAccents(text) : text);
             values.put(Telephony.Sms.DATE, cal.getTimeInMillis() + "");
             values.put(Telephony.Sms.READ, 1);
             values.put(Telephony.Sms.TYPE, 4);
 
             // insert subscription id only if it is a valid one.
-            int subscriptionId = settings.getSubscriptionId();
+            int subscriptionId = transactionSettings.getSubscriptionId();
             if (Settings.DEFAULT_SUBSCRIPTION_ID != subscriptionId) {
                 values.put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId);
             }
@@ -332,7 +336,10 @@ public class Transaction {
 
             deliveredIntent.putExtra("message_uri", messageUri == null ? "" : messageUri.toString());
             deliveredIntent.putExtra(DELIVERED_SMS_BUNDLE, deliveredParcelable);
-            PendingIntent deliveredPI = PendingIntent.getBroadcast(context, messageId, deliveredIntent, flags);
+            // Mutable so the platform can add delivery-report PDU fill-in extras.
+            PendingIntent deliveredPI = PendingIntent.getBroadcast(
+                    context, messageId, deliveredIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
 
             ArrayList<PendingIntent> sPI = new ArrayList<PendingIntent>();
             ArrayList<PendingIntent> dPI = new ArrayList<PendingIntent>();
@@ -340,18 +347,18 @@ public class Transaction {
             String body = text;
 
             // edit the body of the text if unicode needs to be stripped
-            if (settings.getStripUnicode()) {
+            if (transactionSettings.getStripUnicode()) {
                 body = StripAccents.stripAccents(body);
             }
 
-            if (!settings.getPreText().equals("")) {
-                body = settings.getPreText() + " " + body;
+            if (!transactionSettings.getPreText().equals("")) {
+                body = transactionSettings.getPreText() + " " + body;
             }
 
-            SmsManager smsManager = SmsManagerFactory.createSmsManager(settings);
+            SmsManager smsManager = SmsManagerFactory.createSmsManager(transactionSettings);
             Log.v("send_transaction", "found sms manager");
 
-            if (settings.getSplit()) {
+            if (transactionSettings.getSplit()) {
                 Log.v("send_transaction", "splitting message");
                 // figure out the length of supported message
                 int[] splitData = SmsMessage.calculateLength(body, false);
@@ -363,7 +370,7 @@ public class Transaction {
                 Log.v("send_transaction", "length: " + length);
 
                 boolean counter = false;
-                if (settings.getSplitCounter() && body.length() > length) {
+                if (transactionSettings.getSplitCounter() && body.length() > length) {
                     counter = true;
                     length -= 6;
                 }
@@ -379,7 +386,7 @@ public class Transaction {
 
                     for (int k = 0; k < parts.size(); k++) {
                         chunkSent.add(saveMessage ? partPendingIntent(sentIntent, messageId, k, parts.size(), "sent", flags) : null);
-                        chunkDelivered.add(settings.getDeliveryReports() && saveMessage ? partPendingIntent(deliveredIntent, messageId, k, parts.size(), "delivered", flags) : null);
+                        chunkDelivered.add(transactionSettings.getDeliveryReports() && saveMessage ? partPendingIntent(deliveredIntent, messageId, k, parts.size(), "delivered", flags) : null);
                     }
 
                     Log.v("send_transaction", "sending split message");
@@ -392,7 +399,7 @@ public class Transaction {
 
                 for (int j = 0; j < parts.size(); j++) {
                     sPI.add(saveMessage ? partPendingIntent(sentIntent, messageId, j, parts.size(), "sent", flags) : null);
-                    dPI.add(settings.getDeliveryReports() && saveMessage ? partPendingIntent(deliveredIntent, messageId, j, parts.size(), "delivered", flags) : null);
+                    dPI.add(transactionSettings.getDeliveryReports() && saveMessage ? partPendingIntent(deliveredIntent, messageId, j, parts.size(), "delivered", flags) : null);
                 }
 
                 if (Utils.isDefaultSmsApp(context)) {
@@ -474,12 +481,12 @@ public class Transaction {
         }
 
         Log.v(TAG, "using lollipop method for sending sms");
-        if (settings.getUseSystemSending()) {
+        if (transactionSettings.getUseSystemSending()) {
             Log.v(TAG, "using system method for sending");
-            sendMmsThroughSystem(context, subject, data, fromAddress, addresses, explicitSentMmsReceiver, save, messageUri);
+            sendMmsThroughSystem(transactionSettings, context, subject, data, fromAddress, addresses, explicitSentMmsReceiver, save, messageUri);
         } else {
             try {
-                MessageInfo info = getBytes(context, saveMessage, fromAddress, address.split(getAddressSeparatorRegex()),
+                MessageInfo info = getBytes(transactionSettings, context, saveMessage, fromAddress, address.split(getAddressSeparatorRegex()),
                         data.toArray(new MMSPart[data.size()]), subject);
 
                 Intent intent;
@@ -513,6 +520,12 @@ public class Transaction {
     public static MessageInfo getBytes(Context context, boolean saveMessage, String fromAddress,
                                        String[] recipients, MMSPart[] parts, String subject)
             throws MmsException {
+        return getBytes(settings, context, saveMessage, fromAddress, recipients, parts, subject);
+    }
+
+    public static MessageInfo getBytes(Settings transactionSettings, Context context, boolean saveMessage, String fromAddress,
+                                       String[] recipients, MMSPart[] parts, String subject)
+            throws MmsException {
         final SendReq sendRequest = new SendReq();
 
         // create send request addresses
@@ -531,7 +544,7 @@ public class Transaction {
         sendRequest.setDate(Calendar.getInstance().getTimeInMillis() / 1000L);
 
         try {
-            sendRequest.prepareFromAddress(context, fromAddress, settings.getSubscriptionId());
+            sendRequest.prepareFromAddress(context, fromAddress, transactionSettings.getSubscriptionId());
         } catch (Exception e) {
             Log.e(TAG, "error getting from address", e);
         }
@@ -604,7 +617,7 @@ public class Transaction {
         if (saveMessage) {
             try {
                 PduPersister persister = PduPersister.getPduPersister(context);
-                info.location = persister.persist(sendRequest, Uri.parse("content://mms/outbox"), true, settings.getGroup(), null, settings.getSubscriptionId());
+                info.location = persister.persist(sendRequest, Uri.parse("content://mms/outbox"), true, transactionSettings.getGroup(), null, transactionSettings.getSubscriptionId());
             } catch (Exception e) {
                 Log.v("sending_mms_library", "error saving mms message");
                 Log.e(TAG, "exception thrown", e);
@@ -634,18 +647,18 @@ public class Transaction {
     public static final long DEFAULT_EXPIRY_TIME = 7 * 24 * 60 * 60;
     public static final int DEFAULT_PRIORITY = PduHeaders.PRIORITY_NORMAL;
 
-    private static void sendMmsThroughSystem(Context context, String subject, List<MMSPart> parts, String fromAddress, String[] addresses, Intent explicitSentMmsReceiver, boolean save, Uri existingMessageUri) throws Exception {
+    private static void sendMmsThroughSystem(Settings transactionSettings, Context context, String subject, List<MMSPart> parts, String fromAddress, String[] addresses, Intent explicitSentMmsReceiver, boolean save, Uri existingMessageUri) throws Exception {
         try {
             final String fileName = "send." + Math.abs(new Random().nextLong()) + ".dat";
             File mSendFile = new File(context.getCacheDir(), fileName);
 
-            SendReq sendReq = buildPdu(context, fromAddress, addresses, subject, parts);
+            SendReq sendReq = buildPdu(transactionSettings, context, fromAddress, addresses, subject, parts);
             Uri messageUri;
             if (save) {
                 // this will be the default behavior if we do not explicitly set the save flag to false
                 PduPersister persister = PduPersister.getPduPersister(context);
                 messageUri = persister.persist(sendReq, Uri.parse("content://mms/outbox"),
-                        true, settings.getGroup(), null, settings.getSubscriptionId());
+                        true, transactionSettings.getGroup(), null, transactionSettings.getSubscriptionId());
             } else {
                 messageUri = existingMessageUri;
                 Log.v(TAG, messageUri.toString());
@@ -668,10 +681,8 @@ public class Transaction {
 
             intent.putExtra(MmsSentReceiver.EXTRA_CONTENT_URI, messageUri.toString());
             intent.putExtra(MmsSentReceiver.EXTRA_FILE_PATH, mSendFile.getPath());
-            int flags = PendingIntent.FLAG_CANCEL_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags = flags | PendingIntent.FLAG_IMMUTABLE;
-            }
+            // Mutable so the platform can add MMS HTTP-status fill-in extras.
+            int flags = PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_MUTABLE;
             final PendingIntent pendingIntent = PendingIntent.getBroadcast(
                     context, 0, intent, flags);
 
@@ -698,7 +709,7 @@ public class Transaction {
             }
 
             Bundle configOverrides = new Bundle();
-            configOverrides.putBoolean(SmsManager.MMS_CONFIG_GROUP_MMS_ENABLED, settings.getGroup());
+            configOverrides.putBoolean(SmsManager.MMS_CONFIG_GROUP_MMS_ENABLED, transactionSettings.getGroup());
             String httpParams = MmsConfig.getHttpParams();
             if (!TextUtils.isEmpty(httpParams)) {
                 configOverrides.putString(SmsManager.MMS_CONFIG_HTTP_PARAMS, httpParams);
@@ -706,7 +717,7 @@ public class Transaction {
             configOverrides.putInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, MmsConfig.getMaxMessageSize());
 
             if (contentUri != null) {
-                SmsManagerFactory.createSmsManager(settings).sendMultimediaMessage(context,
+                SmsManagerFactory.createSmsManager(transactionSettings).sendMultimediaMessage(context,
                         contentUri, null, configOverrides, pendingIntent);
             } else {
                 Log.e(TAG, "Error writing sending Mms");
@@ -722,11 +733,11 @@ public class Transaction {
         }
     }
 
-    private static SendReq buildPdu(Context context, String fromAddress, String[] recipients, String subject,
+    private static SendReq buildPdu(Settings transactionSettings, Context context, String fromAddress, String[] recipients, String subject,
                                     List<MMSPart> parts) {
         final SendReq req = new SendReq();
         // From, per spec
-        req.prepareFromAddress(context, fromAddress, settings.getSubscriptionId());
+        req.prepareFromAddress(context, fromAddress, transactionSettings.getSubscriptionId());
         // To
         for (String recipient : recipients) {
             req.addTo(new EncodedStringValue(recipient));
@@ -959,8 +970,8 @@ public class Transaction {
     public boolean checkMMS(Message message) {
         return message.getImages().length != 0 ||
                 (message.getParts().size() != 0) ||
-                (settings.getSendLongAsMms() && Utils.getNumPages(settings, message.getText()) > settings.getSendLongAsMmsAfter()) ||
-                (message.getAddresses().length > 1 && settings.getGroup()) ||
+                (transactionSettings.getSendLongAsMms() && Utils.getNumPages(transactionSettings, message.getText()) > transactionSettings.getSendLongAsMmsAfter()) ||
+                (message.getAddresses().length > 1 && transactionSettings.getGroup()) ||
                 message.getSubject() != null;
     }
 

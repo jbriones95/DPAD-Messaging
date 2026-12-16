@@ -42,8 +42,10 @@ fun Context.getOwnPhoneNumbers(): Set<String> {
         if (subs.isNotEmpty()) {
             val tm = getSystemService(TelephonyManager::class.java)
             for (sub in subs) {
-                val num = tm?.createForSubscriptionId(sub.subscriptionId)
-                    ?.line1Number?.filter { it.isDigit() }
+                val perSub = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    tm?.createForSubscriptionId(sub.subscriptionId)
+                } else tm
+                val num = perSub?.line1Number?.filter { it.isDigit() }
                 if (!num.isNullOrBlank()) numbers.add(num)
                 // Also store last-10-digit form for matching canonical addresses
                 if (num != null && num.length > 10) numbers.add(num.takeLast(10))
@@ -209,7 +211,9 @@ fun Context.getConversationsFromTelephony(
                 }
             }
     } catch (e: Exception) {
-        e.printStackTrace()
+        // Callers need to distinguish "provider failed" from a genuinely
+        // empty inbox and show their error/retry state.
+        throw e
     }
 
     return conversations.sortedWith(
@@ -263,6 +267,48 @@ private fun Context.resolveRecipientIds(
     }.filter { it.isNotBlank() }
 }
 
+data class ThreadInfo(
+    val recipients: List<String>,
+    val title: String
+)
+
+/**
+ * Resolves recipients/title for a thread opened by ID only (deep links,
+ * missed-event taps, notifications). Must be called off the main thread.
+ */
+fun Context.resolveThreadInfo(threadId: Long, contactHelper: ContactHelper? = null): ThreadInfo? {
+    if (threadId <= 0L || threadId == Long.MAX_VALUE) return null
+    val recipientIds = try {
+        contentResolver.query(
+            Uri.parse("content://mms-sms/conversations/$threadId"),
+            arrayOf(Telephony.Threads.RECIPIENT_IDS),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    } catch (_: Exception) {
+        null
+    } ?: return null
+
+    val cache = hashMapOf<Long, String?>()
+    loadCanonicalAddresses(cache)
+    val allNumbers = resolveRecipientIds(recipientIds, cache)
+    if (allNumbers.isEmpty()) return null
+    val ownNumbers = getOwnPhoneNumbers()
+    val recipients = allNumbers.filter { num ->
+        val digits = num.filter { it.isDigit() }
+        digits !in ownNumbers && digits.takeLast(10) !in ownNumbers
+    }.ifEmpty { allNumbers }
+    val title = if (contactHelper != null) {
+        recipients.joinToString(", ") { contactHelper.getDisplayName(it) }
+    } else {
+        recipients.joinToString(", ")
+    }
+    return ThreadInfo(recipients, title)
+}
+
 /**
  * Reads all SMS messages for a given thread from the Telephony provider,
  * sorted oldest-first (for display in a chat thread).
@@ -277,7 +323,22 @@ suspend fun Context.getMessagesForThread(
 
     val cappedLimit = if (limit <= 0) Int.MAX_VALUE else limit
     val cappedOffset = offset.coerceAtLeast(0)
-    val messages = mutableListOf<Message>()
+    // Fetch enough newest rows from EACH provider to slice one global merged
+    // page below. Applying LIMIT/OFFSET per provider (the old behavior)
+    // permanently skipped messages on mixed SMS/MMS threads.
+    val fetchLimit = if (cappedLimit == Int.MAX_VALUE) Int.MAX_VALUE
+        else minOf(cappedLimit.toLong() + cappedOffset.toLong(), Int.MAX_VALUE.toLong()).toInt()
+    val smsMessages = mutableListOf<Message>()
+    data class MmsMeta(
+        val id: Long,
+        val date: Long,
+        val type: Int,
+        val read: Boolean,
+        val subject: String,
+        val msgBox: Int,
+        val subId: Int = -1
+    )
+    val mmsMetadata = mutableListOf<MmsMeta>()
     val recycledEntries = runCatching {
         App.get().database.messagesDao().getRecycleBinMessages()
             .filter { !it.isConversation && (it.threadId <= 0L || it.threadId == threadId) }
@@ -322,7 +383,7 @@ suspend fun Context.getMessagesForThread(
                 putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, cappedLimit + cappedOffset)
             }
         val smsCursor = try {
-            if (queryArgs != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && queryArgs != null) {
                 contentResolver.query(smsUri, smsProjection, queryArgs, null)
             } else {
                 contentResolver.query(smsUri, smsProjection, selection, selectionArgs, sortOrder)
@@ -350,9 +411,7 @@ suspend fun Context.getMessagesForThread(
             val idxSubId = cursor.getColumnIndex(Telephony.Sms.SUBSCRIPTION_ID)
 
             var loadedSms = 0
-            var cursorPosition = 0
-            while (cursor.moveToNext() && loadedSms < cappedLimit) {
-                if (cursorPosition++ < cappedOffset) continue
+            while (cursor.moveToNext() && loadedSms < fetchLimit) {
                 if (idxId < 0 || idxType < 0) continue
                 val messageId = cursor.getLong(idxId)
                 if (messageId in recycledSmsIds) continue
@@ -362,7 +421,7 @@ suspend fun Context.getMessagesForThread(
                 val contactInfo = if (type == Message.TYPE_INBOX)
                     contactHelper.resolve(address) else null
 
-                messages.add(
+                smsMessages.add(
                     Message(
                         id = messageId,
                         threadId = threadId,
@@ -420,9 +479,7 @@ suspend fun Context.getMessagesForThread(
             val idxMmsSubId = cursor.getColumnIndex("sub_id")
 
             var loadedMms = 0
-            var cursorPosition = 0
-            while (cursor.moveToNext() && loadedMms < cappedLimit) {
-                if (cursorPosition++ < cappedOffset) continue
+            while (cursor.moveToNext() && loadedMms < fetchLimit) {
                 if (idxId < 0 || idxDate < 0 || idxMsgBox < 0) continue
 
                 val id      = cursor.getLong(idxId)
@@ -444,34 +501,11 @@ suspend fun Context.getMessagesForThread(
                     else -> Message.TYPE_INBOX
                 }
 
-                // Derive sender address from MMS addr table
-                val address     = getMmsAddress(id, msgBox)
-                val contactInfo = if (type == Message.TYPE_INBOX)
-                    contactHelper.resolve(address) else null
-
-                // Real text body from text/plain part; fallback to subject or "MMS"
-                val body = MmsHelper.getMmsDisplayBody(this, id, subject)
-
-                val attachmentsJson = MmsAttachmentJson.encode(
-                    MmsHelper.getMmsAttachments(this, id)
-                )
-
-                messages.add(
-                    Message(
-                        id             = id,
-                        threadId       = threadId,
-                        body           = body,
-                        type           = type,
-                        date           = date,
-                        read           = read,
-                        address        = address,
-                        senderName     = contactInfo?.displayName ?: address,
-                        senderPhotoUri = contactInfo?.photoUri ?: "",
-                        isMms          = true,
-                        attachmentsJson = attachmentsJson,
-                        subscriptionId = if (idxMmsSubId >= 0 && !cursor.isNull(idxMmsSubId)) cursor.getInt(idxMmsSubId) else -1,
-                        status         = Message.STATUS_NONE
-                    )
+                // Hydration (addr/parts queries) is deferred until after the
+                // global SMS+MMS page is selected below.
+                mmsMetadata.add(
+                    MmsMeta(id, date, type, read, subject, msgBox,
+                        if (idxMmsSubId >= 0 && !cursor.isNull(idxMmsSubId)) cursor.getInt(idxMmsSubId) else -1)
                 )
                 loadedMms++
             }
@@ -480,13 +514,52 @@ suspend fun Context.getMessagesForThread(
         e.printStackTrace()
     }
 
-    // ── Locally queued scheduled messages (Room) ────────────────────────────
-    try {
-        val queued = App.get().database.messagesDao().getMessagesForThread(threadId)
-            .filter { it.isScheduled && it.type == Message.TYPE_QUEUED }
-        messages.addAll(queued)
-    } catch (e: Exception) {
-        e.printStackTrace()
+    // ── Merge SMS+MMS newest-first, then slice ONE global page ─────────────
+    val mergedNewestFirst = (smsMessages.map { Triple(it.date, it.id, false as Boolean?) } +
+        mmsMetadata.map { Triple(it.date, it.id, true as Boolean?) })
+        .sortedWith(compareByDescending<Triple<Long, Long, Boolean?>> { it.first }.thenByDescending { it.second })
+    val pageKeys = mergedNewestFirst
+        .drop(cappedOffset)
+        .take(cappedLimit)
+        .mapTo(HashSet()) { it.second to (it.third == true) }
+
+    val messages = mutableListOf<Message>()
+    messages.addAll(smsMessages.filter { (it.id to false) in pageKeys })
+
+    // Hydrate only the MMS rows on this page.
+    mmsMetadata.filter { (it.id to true) in pageKeys }.forEach { meta ->
+        val address = getMmsAddress(meta.id, meta.msgBox)
+        val contactInfo = if (meta.type == Message.TYPE_INBOX) contactHelper.resolve(address) else null
+        val body = MmsHelper.getMmsDisplayBody(this, meta.id, meta.subject)
+        val attachmentsJson = MmsAttachmentJson.encode(MmsHelper.getMmsAttachments(this, meta.id))
+        messages.add(
+            Message(
+                id = meta.id,
+                threadId = threadId,
+                body = body,
+                type = meta.type,
+                date = meta.date,
+                read = meta.read,
+                address = address,
+                senderName = contactInfo?.displayName ?: address,
+                senderPhotoUri = contactInfo?.photoUri ?: "",
+                isMms = true,
+                attachmentsJson = attachmentsJson,
+                subscriptionId = meta.subId,
+                status = Message.STATUS_NONE
+            )
+        )
+    }
+
+    // ── Locally queued scheduled messages (Room): latest page only ─────────
+    if (cappedOffset == 0) {
+        try {
+            val queued = App.get().database.messagesDao().getMessagesForThread(threadId)
+                .filter { it.isScheduled && it.type == Message.TYPE_QUEUED }
+            messages.addAll(queued)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     // Sort by time, then provider row ID. Some devices store timestamps with

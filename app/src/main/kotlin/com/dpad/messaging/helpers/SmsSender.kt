@@ -86,6 +86,31 @@ object SmsSender {
         }
         val partCount = parts.size.coerceAtLeast(1)
 
+        // Unique data URIs make every (message, kind, part) PendingIntent
+        // distinct without request-code arithmetic that can collide with the
+        // next message. Delivered intents must be mutable so the platform can
+        // add its delivery-report PDU extras.
+        fun statusPendingIntent(
+            receiver: Class<*>,
+            action: String,
+            kind: String,
+            index: Int,
+            mutable: Boolean
+        ): PendingIntent {
+            val uniqueId = if (msgId > 0) msgId else (System.currentTimeMillis() and 0x7FFFFFFFL)
+            val intent = Intent(action, Uri.parse("dpad-sms://$uniqueId/$kind/$index"), context, receiver).apply {
+                putExtra(EXTRA_MESSAGE_ID, msgId)
+                putExtra(EXTRA_THREAD_ID, threadId)
+                putExtra(EXTRA_MESSAGE_URI, msgUri?.toString().orEmpty())
+                putExtra(EXTRA_PART_INDEX, index)
+                putExtra(EXTRA_PART_COUNT, partCount)
+                if (scheduledMessageId != null) putExtra(EXTRA_SCHEDULED_MESSAGE_ID, scheduledMessageId)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+            return PendingIntent.getBroadcast(context, 0, intent, flags)
+        }
+
         try {
             if (parts.size == 1) {
                 val sentPI = PendingIntent.getBroadcast(

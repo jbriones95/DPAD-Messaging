@@ -59,17 +59,17 @@ public class DownloadManager {
                 .build();
 
         Intent download = new Intent(ACTION_MMS_DOWNLOADED)
-                .setPackage(context.getPackageName());
+                .setClassName(context.getPackageName(),
+                        "com.dpad.messaging.receivers.LibraryMmsReceivedReceiver");
         download.putExtra(MmsReceivedReceiver.EXTRA_FILE_PATH, mDownloadFile.getPath());
         download.putExtra(MmsReceivedReceiver.EXTRA_LOCATION_URL, location);
         download.putExtra(MmsReceivedReceiver.EXTRA_TRANSACTION_ID, transactionId);
         download.putExtra(MmsReceivedReceiver.EXTRA_TRIGGER_PUSH, byPush);
         download.putExtra(MmsReceivedReceiver.EXTRA_URI, uri);
         download.putExtra(MmsReceivedReceiver.SUBSCRIPTION_ID, subscriptionId);
-        int flags = PendingIntent.FLAG_CANCEL_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            flags = flags | PendingIntent.FLAG_IMMUTABLE;
-        }
+        // Mutable so the platform can add MMS HTTP-status fill-in extras. The
+        // explicit component above prevents other apps from targeting it.
+        int flags = PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_MUTABLE;
         final PendingIntent pendingIntent = PendingIntent.getBroadcast(
                 context, location.hashCode(), download, flags);
 
@@ -95,7 +95,7 @@ public class DownloadManager {
     }
 
     private void grantUriPermission(Context context, Uri contentUri) {
-        context.grantUriPermission(context.getPackageName() + ".MmsFileProvider",
+        context.grantUriPermission("com.android.phone",
                 contentUri,
                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
     }

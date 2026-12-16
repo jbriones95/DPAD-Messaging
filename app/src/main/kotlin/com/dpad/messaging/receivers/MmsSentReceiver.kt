@@ -89,7 +89,7 @@ class MmsSentReceiver : BroadcastReceiver() {
             Log.w(TAG, "MmsSentReceiver: no message URI on callback; no matching outbox row")
         }
 
-        cleanupTempPduFile(intent)
+        cleanupTempPduFile(context, intent)
 
         if (BuildConfig.DEBUG) {
             Log.d(
@@ -141,9 +141,9 @@ class MmsSentReceiver : BroadcastReceiver() {
                         )
                     )
                 }
-                EventBus.getDefault().post(RefreshConversations())
-                if (threadId > 0) EventBus.getDefault().post(RefreshMessages(threadId))
             }
+            EventBus.getDefault().post(RefreshConversations())
+            if (threadId > 0) EventBus.getDefault().post(RefreshMessages(threadId))
         }
     }
 
@@ -219,12 +219,15 @@ class MmsSentReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun cleanupTempPduFile(intent: Intent) {
+    private fun cleanupTempPduFile(context: Context, intent: Intent) {
         val filePath = intent.getStringExtra(EXTRA_FILE_PATH).orEmpty()
         if (filePath.isBlank()) return
 
         runCatching {
-            val deleted = File(filePath).delete()
+            val file = File(filePath).canonicalFile
+            val cacheDir = context.cacheDir.canonicalFile
+            require(file.path.startsWith(cacheDir.path + File.separator)) { "temp PDU outside cache" }
+            val deleted = file.delete()
             Log.d(TAG, "MmsSentReceiver: temp file cleanup path=$filePath deleted=$deleted")
         }.onFailure { e ->
             Log.w(TAG, "MmsSentReceiver: temp file cleanup failed path=$filePath", e)

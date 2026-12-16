@@ -52,13 +52,15 @@ class DpadRecyclerView @JvmOverloads constructor(
                         return focusSearchParent(direction)
                     }
                 }
-                FOCUS_LEFT -> {
-                    onLeftNavigation?.invoke()
-                    if (onLeftNavigation != null) return null
-                }
-                FOCUS_RIGHT -> {
-                    onRightNavigation?.invoke()
-                    if (onRightNavigation != null) return null
+                FOCUS_LEFT, FOCUS_RIGHT -> {
+                    // Focus inside a nested horizontal RecyclerView (e.g. the
+                    // attachment strip) must move within that list first;
+                    // only exit sideways at its edge.
+                    if (!isInNestedRecyclerView(focused)) {
+                        val callback = if (direction == FOCUS_LEFT) onLeftNavigation else onRightNavigation
+                        callback?.invoke()
+                        if (callback != null) return null
+                    }
                 }
                 FOCUS_DOWN -> {
                     val itemCount = adapter?.itemCount ?: 0
@@ -80,6 +82,16 @@ class DpadRecyclerView @JvmOverloads constructor(
         }
 
         return super.focusSearch(focused, direction)
+    }
+
+    /** True when [view] sits inside a different RecyclerView nested in an item. */
+    private fun isInNestedRecyclerView(view: View): Boolean {
+        var current: android.view.ViewParent? = view.parent
+        while (current != null && current !== this) {
+            if (current is RecyclerView) return true
+            current = current.parent
+        }
+        return false
     }
 
     /**

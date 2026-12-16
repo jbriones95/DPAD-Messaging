@@ -50,6 +50,19 @@ object DumberDelivery {
             DumberOutbox(context).use { queue ->
                 val pending = queue.get(id) ?: return@withLock true
                 if (pending.optBoolean("confirmed")) {
+                    // The remote send succeeded but the local store may have
+                    // been lost (process death/storage failure). Re-store
+                    // locally first; only then delete the outbox record.
+                    val storedLocally = runCatching { storeConfirmedLocally(context, pending) }
+                        .onFailure { android.util.Log.e("DPAD_MSG", "Confirmed outbox local store failed", it) }
+                        .getOrDefault(false)
+                    if (!storedLocally) {
+                        pending.put("reason", "Message sent, but saving it on this phone failed. Retry to finish saving.")
+                        queue.save(pending)
+                        notifyPending(context, pending)
+                        changed(pending)
+                        return@withLock false
+                    }
                     runCatching { queue.delete(id); cancelNotification(context, id); changed(pending) }
                     return@withLock true
                 }
@@ -90,7 +103,15 @@ object DumberDelivery {
                 if (!pending.optBoolean("confirmed")) {
                     check(SmsWhitelistManager.check(context, pending.getString("phone")).allowed) { "Message blocked by policy" }
                     val carrier = if (Prefs.get().useLibrarySmsSending) LibraryUnifiedMessageSender else LegacyUnifiedMessageSender
-                    carrier.sendSms(context, pending.getString("phone"), pending.getString("body"), pending.getLong("thread"), pending.getInt("subscription"))
+                    val sent = carrier.sendSms(context, pending.getString("phone"), pending.getString("body"), pending.getLong("thread"), pending.getInt("subscription"))
+                    if (!sent) {
+                        // Never delete the durable record on a carrier failure.
+                        pending.put("reason", "Carrier SMS was not sent")
+                        queue.save(pending)
+                        notifyPending(context, pending)
+                        changed(pending)
+                        return@withLock
+                    }
                     pending.put("confirmed", true)
                     runCatching { queue.save(pending) }
                 }
@@ -101,6 +122,41 @@ object DumberDelivery {
     }
     suspend fun discard(context: Context, id: String) = withContext(Dispatchers.IO) {
         lock.withLock { DumberOutbox(context).use { queue -> queue.get(id)?.let { queue.delete(id); cancelNotification(context, id); changed(it) } } }
+    }
+    /** Idempotently writes the confirmed sent message into Telephony. */
+    private fun storeConfirmedLocally(context: Context, pending: JSONObject): Boolean {
+        val account = pending.getString("account")
+        val phone = pending.getString("phone")
+        val body = pending.getString("body")
+        val threadId = pending.optLong("thread")
+        val subscriptionId = pending.optInt("subscription", -1)
+        val room = pending.optString("room")
+        val eventKey = pending.optString("eventId").ifBlank { "local:" + pending.getString("id") }
+        val marker = if (room.isNotBlank()) DumberMessages.eventMarker(account, room, eventKey) else null
+        if (marker != null) {
+            val existing = context.contentResolver.query(
+                android.provider.Telephony.Sms.CONTENT_URI, arrayOf(android.provider.Telephony.Sms._ID),
+                "${android.provider.Telephony.Sms.SERVICE_CENTER} = ?", arrayOf(marker), null
+            )?.use { it.moveToFirst() } ?: false
+            if (existing) return true
+        }
+        val thread = if (threadId > 0) threadId else android.provider.Telephony.Threads.getOrCreateThreadId(context, phone)
+        if (thread <= 0) return false
+        val now = System.currentTimeMillis()
+        val values = android.content.ContentValues().apply {
+            put(android.provider.Telephony.Sms.ADDRESS, phone)
+            put(android.provider.Telephony.Sms.BODY, body)
+            put(android.provider.Telephony.Sms.THREAD_ID, thread)
+            put(android.provider.Telephony.Sms.DATE, now)
+            put(android.provider.Telephony.Sms.DATE_SENT, now)
+            put(android.provider.Telephony.Sms.TYPE, android.provider.Telephony.Sms.MESSAGE_TYPE_SENT)
+            put(android.provider.Telephony.Sms.READ, 1)
+            put(android.provider.Telephony.Sms.SEEN, 1)
+            put(android.provider.Telephony.Sms.STATUS, -1)
+            if (marker != null) put(android.provider.Telephony.Sms.SERVICE_CENTER, marker)
+            if (subscriptionId >= 0) put(android.provider.Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
+        }
+        return context.contentResolver.insert(android.provider.Telephony.Sms.CONTENT_URI, values) != null
     }
     private fun changed(pending: JSONObject) { EventBus.getDefault().post(RefreshMessages(pending.getLong("thread"))) }
     private fun cancelNotification(context: Context, id: String) { context.getSystemService(NotificationManager::class.java).cancel(id, 51001) }

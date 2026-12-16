@@ -143,13 +143,15 @@ object ScheduledMessageScheduler {
     }
 
     internal fun scheduledMessagePendingIntent(context: Context, messageId: Long): PendingIntent {
-        val requestCode = (messageId and 0x7FFFFFFF).toInt()
+        // PendingIntent equality ignores extras, so carry the ID in the data
+        // URI instead of truncating it into the request code (collisions).
         val intent = Intent(context, ScheduledMessageReceiver::class.java).apply {
+            data = android.net.Uri.parse("dpad-schedule://$messageId")
             putExtra(ScheduledMessageReceiver.EXTRA_SCHEDULED_MESSAGE_ID, messageId)
         }
         return PendingIntent.getBroadcast(
             context,
-            requestCode,
+            0,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

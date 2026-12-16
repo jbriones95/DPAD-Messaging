@@ -126,9 +126,12 @@ public class DownloadRequest extends MmsRequest {
 
     public static Uri persist(Context context, byte[] response, MmsConfig.Overridden mmsConfig,
                               String locationUrl, String transactionId, int subId, String creator) {
-        // Let any mms apps running as secondary user know that a new mms has been downloaded.
-        notifyOfDownload(context);
+        return persist(context, response, mmsConfig, locationUrl, transactionId, subId, creator, true);
+    }
 
+    public static Uri persist(Context context, byte[] response, MmsConfig.Overridden mmsConfig,
+                              String locationUrl, String transactionId, int subId, String creator,
+                              boolean notifyDownloaded) {
         Log.d(TAG, "DownloadRequest.persistIfRequired");
         if (response == null || response.length < 1) {
             Log.e(TAG, "DownloadRequest.persistIfRequired: empty response");
@@ -246,6 +249,9 @@ public class DownloadRequest extends MmsRequest {
                             transactionId
                     });
 
+            // Notify only after the final row exists so completion workers do
+            // not race persistence or pick up an older message.
+            if (notifyDownloaded) notifyOfDownload(context);
             return messageUri;
         } catch (MmsException e) {
             Log.e(TAG, "DownloadRequest.persistIfRequired: can not persist message", e);

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
+import android.provider.Telephony
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -24,6 +25,7 @@ import com.dpad.messaging.helpers.MmsPartCache
 import com.dpad.messaging.helpers.NotificationHelper
 import com.dpad.messaging.helpers.PhoneNumberMatcher
 import com.dpad.messaging.helpers.SmsWhitelistManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
@@ -64,28 +66,39 @@ class MmsReceiveWorker(
             return@withContext if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }
 
-        runCatching {
+        try {
             if (processRow(msgId, row)) Result.success()
             else if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
-        }.fold(
-            onSuccess = { it },
-            onFailure = { error ->
-                if (BuildConfig.DEBUG) {
-                    android.util.Log.e(TAG, "MMS processing failed for $msgId", error)
-                }
-                if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+        } catch (cancelled: CancellationException) {
+            // Never convert cancellation into an extra retry/failure attempt.
+            throw cancelled
+        } catch (error: Exception) {
+            if (BuildConfig.DEBUG) {
+                android.util.Log.e(TAG, "MMS processing failed for $msgId", error)
             }
-        )
+            if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+        }
     }
 
     private suspend fun processRow(msgId: Long, row: MmsRow): Boolean {
         // Older builds used the synthetic Long.MAX_VALUE thread for the
         // notification-ind placeholder. Remove that stale notification when
         // the corresponding final MMS becomes available.
-        NotificationHelper.cancelNotification(applicationContext, Long.MAX_VALUE.toInt())
+        NotificationHelper.cancelNotification(
+            applicationContext,
+            NotificationHelper.threadNotificationId(Long.MAX_VALUE)
+        )
         MmsDownloadPolicy.cancelPendingNotification(applicationContext, msgId)
 
         val from = getFromAddress(msgId)
+        if (from.isBlank()) {
+            // Unknown sender (including insert-address-token rows) must never be
+            // treated as a whitelist miss and deleted. Keep the message; just
+            // skip the alert until the address can be resolved.
+            MessageCache.invalidate(row.threadId)
+            refresh(row.threadId)
+            return true
+        }
         val filterResult = SmsWhitelistManager.check(applicationContext, from)
         if (!filterResult.allowed) {
             applicationContext.contentResolver.delete("content://mms/$msgId".toUri(), null, null)
@@ -226,7 +239,7 @@ class MmsReceiveWorker(
 
     companion object {
         private const val TAG = "DPAD_MSG"
-        private const val FOREGROUND_NOTIFICATION_ID = 2_000_000_001
+        private const val FOREGROUND_NOTIFICATION_ID = 2_000_000_002
         private const val KEY_MESSAGE_ID = "message_id"
         private const val MAX_ATTEMPTS = 3
         private const val FALLBACK_WINDOW_MS = 600_000L

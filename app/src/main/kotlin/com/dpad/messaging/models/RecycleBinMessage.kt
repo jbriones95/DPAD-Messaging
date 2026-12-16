@@ -49,7 +49,19 @@ data class RecycleBinMessage(
     val date: Long = 0L,
 
     @ColumnInfo(name = "deleted_ts")
-    val deletedTs: Long = System.currentTimeMillis()
+    val deletedTs: Long = System.currentTimeMillis(),
+
+    /** Original SIM subscription so a restored SMS goes back on its SIM. */
+    @ColumnInfo(name = "subscription_id")
+    val subscriptionId: Int = -1,
+
+    /** Original delivery/message status, preserved across restore. */
+    @ColumnInfo(name = "status")
+    val status: Int = -1,
+
+    /** Encrypted (dumber.chat) marker, preserved across restore. */
+    @ColumnInfo(name = "is_encrypted")
+    val isEncrypted: Boolean = false
 ) {
     companion object {
         fun smsEntryId(providerId: Long): Long = providerId

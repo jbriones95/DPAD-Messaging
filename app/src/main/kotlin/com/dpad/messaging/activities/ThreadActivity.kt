@@ -54,6 +54,8 @@ import com.dpad.messaging.events.RefreshConversations
 import com.dpad.messaging.events.RefreshMessages
 import com.dpad.messaging.extensions.getMessagesForThread
 import com.dpad.messaging.extensions.markThreadAsReadInTelephony
+import com.dpad.messaging.extensions.resolveThreadInfo
+import com.dpad.messaging.helpers.AppCoroutineScopes
 import com.dpad.messaging.helpers.AttachmentPolicy
 import com.dpad.messaging.helpers.ConversationCache
 import com.dpad.messaging.helpers.MessageCache
@@ -148,6 +150,10 @@ class ThreadActivity : BaseActivity() {
     private var messageLoadGeneration = 0L
     private var markThreadReadJob: Job? = null
     private var focusedMessageKey: MessageFocusKey? = null
+    private var composeTouched = false
+    private var applyingDraft = false
+    private var simTouched = false
+    private var providerLoadedCount = 0
     private var messageDataDirty = false
     private var providerObserverRegistered = false
     private var providerRefreshPending = false
@@ -339,6 +345,7 @@ class ThreadActivity : BaseActivity() {
         setupToolbar()
         setupMessageList()
         setupComposeBar()
+        resolveThreadRecipientsIfNeeded()
         applyPrefillAttachmentFromIntent(intent)
         loadSimInfo()
         loadMessages()
@@ -349,11 +356,26 @@ class ThreadActivity : BaseActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val nextThreadId = intent?.getLongExtra(EXTRA_THREAD_ID, -1L) ?: -1L
+        if (nextThreadId > 0L && threadId > 0L && nextThreadId != threadId) {
+            // A different conversation must get a clean screen: the old
+            // thread's draft/attachments must never be sendable to the new one.
+            saveDraft()
+            finish()
+            startActivity(
+                Intent(this, ThreadActivity::class.java).apply {
+                    intent?.extras?.let { putExtras(it) }
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+            )
+            return
+        }
         extractThreadExtras(intent)
         hasInitializedList = false
         messageDataDirty = false
         applyPrefillAttachmentFromIntent(intent)
         setupToolbar()
+        resolveThreadRecipientsIfNeeded()
         loadMessages()
         markThreadRead()
         handleRetryIntent(intent)
@@ -380,6 +402,7 @@ class ThreadActivity : BaseActivity() {
     override fun onPause() {
         messageDataDirty = true
         unregisterProviderObserver()
+        if (::threadAdapter.isInitialized) threadAdapter.stopAudioPlayback()
         stopAttachmentReplay()
         if (isRecordingVoiceMessage) {
             stopVoiceRecording(attachResult = false, showFeedback = false)
@@ -516,6 +539,27 @@ class ThreadActivity : BaseActivity() {
         updateSendButtonState()
     }
 
+    private fun resolveThreadRecipientsIfNeeded() {
+        val needsResolution = phoneNumber.isBlank() ||
+            participants.isEmpty() ||
+            !intent.hasExtra(EXTRA_PARTICIPANTS)
+        if (!needsResolution || threadId <= 0L) return
+        val requestedThreadId = threadId
+        lifecycleScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                resolveThreadInfo(requestedThreadId, App.get().contactHelper)
+            } ?: return@launch
+            if (threadId != requestedThreadId || info.recipients.isEmpty()) return@launch
+            phoneNumber = info.recipients.first()
+            participants = info.recipients
+            if (info.title.isNotBlank()) threadTitle = info.title
+            if (::threadAdapter.isInitialized) {
+                threadAdapter.threadNumbers = (participants + phoneNumber).filter { it.isNotBlank() }
+            }
+            setupToolbar()
+        }
+    }
+
     private fun setupMessageList() {
         threadAdapter = ThreadAdapter(
             onMessageLongClick = { message -> showMessageContextMenu(message) },
@@ -531,6 +575,9 @@ class ThreadActivity : BaseActivity() {
 
         binding.rvMessages.apply {
             adapter = threadAdapter
+            setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus) clearFocusedMessage()
+            }
             layoutManager = LinearLayoutManager(this@ThreadActivity).apply {
                 stackFromEnd = true   // newest messages at the bottom
             }
@@ -717,7 +764,9 @@ class ThreadActivity : BaseActivity() {
         binding.etMessage.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) { updateSendButtonState() }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!applyingDraft) composeTouched = true
+            }
         })
 
         // IME_ACTION_SEND always sends; ENTER key only sends when sendOnEnter is enabled
@@ -769,19 +818,22 @@ class ThreadActivity : BaseActivity() {
                 App.get().database.draftsDao().getDraft(threadId)
             }
             if (draft != null) {
-                // Never overwrite text the user already typed while loading.
-                if (binding.etMessage.text.isNullOrBlank()) {
+                if (!composeTouched && binding.etMessage.text.isNullOrEmpty()) {
+                    applyingDraft = true
                     binding.etMessage.setText(draft.body)
                     binding.etMessage.setSelection(draft.body.length)
+                    applyingDraft = false
                 }
-                selectedSubId = draft.subscriptionId
+                if (!simTouched) {
+                    selectedSubId = draft.subscriptionId
+                }
                 val draftUris = parseJsonArray(draft.attachmentUrisJson)
                     .mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
-                if (draftUris.isNotEmpty()) {
+                if (!composeTouched && pendingAttachmentUris.isEmpty() && draftUris.isNotEmpty()) {
                     pendingAttachmentUris.clear()
                     pendingAttachmentUris.addAll(draftUris)
                     pendingAttachmentUri = draftUris.first()
-                    showAttachmentPreview(draftUris.first())
+                    showAttachmentPreview(draftUris.first(), requestFocus = false)
                 }
             }
         }
@@ -1167,7 +1219,7 @@ class ThreadActivity : BaseActivity() {
 
     // ─── Attachment preview ─────────────────────────────────────────────────
 
-    private fun showAttachmentPreview(uri: Uri) {
+    private fun showAttachmentPreview(uri: Uri, requestFocus: Boolean = true) {
         try {
             binding.attachmentPreviewBar.visibility = View.VISIBLE
             lifecycleScope.launch {
@@ -1215,7 +1267,7 @@ class ThreadActivity : BaseActivity() {
                     }
                 }
 
-                binding.btnRemoveAttachment.requestFocus()
+                if (requestFocus) binding.btnRemoveAttachment.requestFocus()
                 updateSendButtonState()
             }
         } catch (e: SecurityException) {
@@ -1262,6 +1314,7 @@ class ThreadActivity : BaseActivity() {
 
     private fun clearAttachment(deleteTempFiles: Boolean = true) {
         val voiceFile = pendingVoiceAttachmentFile
+        val clearedUris = pendingAttachmentUris.toList()
         stopAttachmentReplay()
         pendingAttachmentUri = null
         pendingAttachmentUris.clear()
@@ -1271,9 +1324,9 @@ class ThreadActivity : BaseActivity() {
         binding.btnPlayAttachment.visibility = View.GONE
         Glide.with(this).clear(binding.ivAttachmentPreview)
         if (deleteTempFiles) {
-            lifecycleScope.launch(Dispatchers.IO) {
+            AppCoroutineScopes.io.launch {
                 runCatching { voiceFile?.delete() }
-                deleteCameraTempFile()
+                deleteCameraTempFiles(clearedUris)
             }
         }
         updateSendButtonState()
@@ -1284,9 +1337,10 @@ class ThreadActivity : BaseActivity() {
         ownedVoiceFile: File? = null,
         append: Boolean = false
     ) {
-        if (!AttachmentPolicy.isWithinMmsLimit(this, uri)) {
+        val effectiveUri = copyToPersistentStorage(uri)
+        if (!AttachmentPolicy.isWithinMmsLimit(this, effectiveUri)) {
             if (ownedVoiceFile != null) runCatching { ownedVoiceFile.delete() }
-            val mimeType = AttachmentPolicy.resolveMimeType(this, uri)
+            val mimeType = AttachmentPolicy.resolveMimeType(this, effectiveUri)
             val res = if (mimeType.startsWith("audio/")) {
                 R.string.voice_recording_too_large
             } else {
@@ -1302,9 +1356,9 @@ class ThreadActivity : BaseActivity() {
             pendingVoiceAttachmentFile = ownedVoiceFile
         }
         if (!append) pendingAttachmentUris.clear()
-        if (!pendingAttachmentUris.contains(uri)) pendingAttachmentUris.add(uri)
-        pendingAttachmentUri = pendingAttachmentUris.firstOrNull() ?: uri
-        showAttachmentPreview(pendingAttachmentUri ?: uri)
+        if (!pendingAttachmentUris.contains(effectiveUri)) pendingAttachmentUris.add(effectiveUri)
+        pendingAttachmentUri = pendingAttachmentUris.firstOrNull() ?: effectiveUri
+        showAttachmentPreview(pendingAttachmentUri ?: effectiveUri)
     }
 
     private fun resolveAttachmentPreviewLabel(uri: Uri, mimeType: String): String {
@@ -1330,17 +1384,43 @@ class ThreadActivity : BaseActivity() {
         }
     }
 
-    private fun deleteCameraTempFile() {
-        val cameraDir = File(filesDir, "camera_capture")
-        if (cameraDir.isDirectory) {
-            cameraDir.listFiles()?.forEach { it.delete() }
+    /** Deletes only the camera temp files for [uris] being cleared/sent. */
+    private fun deleteCameraTempFiles(uris: Collection<Uri>) {
+        val cameraDir = File(filesDir, "camera_capture").canonicalFile
+        uris.forEach { uri ->
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: return@forEach
+            if (!name.contains("camera_capture") && uri.path?.contains("camera_capture") != true) return@forEach
+            runCatching {
+                val file = File(cameraDir, name).canonicalFile
+                if (file.path.startsWith(cameraDir.path + File.separator)) file.delete()
+            }
         }
+    }
+
+    /** Copies cache/external content into persistent app storage so drafts and sends survive grant/cache loss. */
+    private fun copyToPersistentStorage(uri: Uri): Uri {
+        if (uri.scheme == "file") return uri
+        if (uri.scheme != "content") return uri
+        if (uri.authority == "$packageName.fileprovider") {
+            val path = uri.path.orEmpty()
+            if (!path.contains("camera_capture")) return uri
+        }
+        val mimeType = AttachmentPolicy.resolveMimeType(this, uri)
+        val extension = android.webkit.MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(mimeType)?.takeIf { it.isNotBlank() } ?: "dat"
+        val dir = File(filesDir, "attachments").apply { mkdirs() }
+        val target = File(dir, "attachment_${java.util.UUID.randomUUID()}.$extension")
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: return uri
+        return Uri.fromFile(target)
     }
 
     private fun applyPrefillAttachmentFromIntent(intent: Intent?) {
         val uriList = intent
             ?.getStringArrayListExtra(EXTRA_PREFILL_ATTACHMENT_URIS)
             ?.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+            ?.map { copyToPersistentStorage(it) }
             .orEmpty()
         if (pendingVoiceAttachmentFile != null) {
             runCatching { pendingVoiceAttachmentFile?.delete() }
@@ -1615,9 +1695,10 @@ class ThreadActivity : BaseActivity() {
         val generation = ++messageLoadGeneration
         historyLoadJob?.cancel()
         historyLoading = false
-        hasMoreHistory = false
         val pageSize = initialMessagePageSize
-        var loadedMessages: List<Message> = emptyList()
+        val cachedAll = MessageCache.get(threadId)
+        var loadedMessages: List<Message> = cachedAll?.takeLast(pageSize).orEmpty()
+        providerLoadedCount = cachedAll?.count { !(it.isScheduled && it.type == Message.TYPE_QUEUED) } ?: 0
 
         // Show cached data immediately for instant warm loads.
         val cached = MessageCache.get(threadId)
@@ -1631,7 +1712,8 @@ class ThreadActivity : BaseActivity() {
         }
 
         // Load only recent history first. MMS parts and contact names for old
-        // messages must not delay opening a long conversation.
+        // messages must not delay opening a long conversation. The fresh page
+        // merges over (never truncates) any older history already loaded.
         loadMessagesJob?.cancel()
         loadMessagesJob = lifecycleScope.launch {
             val page = withContext(Dispatchers.IO) {
@@ -1648,10 +1730,11 @@ class ThreadActivity : BaseActivity() {
                 loadedMessages = page
                 hasMoreHistory = page.size >= pageSize
             } else {
-                loadedMessages = mergeMessagePage(loadedMessages, page)
+                loadedMessages = mergeMessagePage(loadedMessages, page, dropStaleQueued = true)
                 hasMoreHistory = hasMoreHistory || page.size >= pageSize
             }
             if (hadHistory && page.isEmpty()) hasMoreHistory = false
+            providerLoadedCount = loadedMessages.count { !(it.isScheduled && it.type == Message.TYPE_QUEUED) }
             if (BuildConfig.DEBUG) Log.d("DPAD_MSG", "ThreadActivity.loadMessages() got ${loadedMessages.size} recent messages")
             MessageCache.put(threadId, loadedMessages)
             displayMessages(loadedMessages, fromCache = false, generation = generation)
@@ -1663,7 +1746,7 @@ class ThreadActivity : BaseActivity() {
         if (historyLoading || !hasMoreHistory || loadMessagesJob?.isActive == true) return
         historyLoading = true
         val generation = messageLoadGeneration
-        val offset = MessageCache.get(threadId).orEmpty().size
+        val offset = providerLoadedCount
         historyLoadJob = lifecycleScope.launch {
             val page = withContext(Dispatchers.IO) {
                 getMessagesForThread(
@@ -1678,9 +1761,8 @@ class ThreadActivity : BaseActivity() {
             hasMoreHistory = page.size >= historyPageSize
             if (page.isNotEmpty()) {
                 val current = MessageCache.get(threadId).orEmpty()
-                val merged = (page + current)
-                    .distinctBy { Triple(it.id, it.isMms, it.isIncoming) }
-                    .sortedWith(compareBy<Message> { it.date }.thenBy { it.id })
+                val merged = mergeMessagePage(current, page)
+                providerLoadedCount = merged.count { !(it.isScheduled && it.type == Message.TYPE_QUEUED) }
                 MessageCache.put(threadId, merged)
                 displayMessages(merged, fromCache = true, generation = generation)
             }
@@ -1715,7 +1797,7 @@ class ThreadActivity : BaseActivity() {
                     }
                 }
                 val key = focusedMessageKey
-                if (!shouldScroll && key != null) {
+                if (!shouldScroll && key != null && binding.rvMessages.hasFocus()) {
                     val focusedPosition = items.indexOfFirst { item ->
                         val message = when (item) {
                             is ThreadItem.SentMessage -> item.message
@@ -1749,12 +1831,12 @@ class ThreadActivity : BaseActivity() {
         val messageId = intent?.getLongExtra(EXTRA_RETRY_MESSAGE_ID, -1L) ?: -1L
         if (messageId <= 0L) return
 
-        intent?.removeExtra(EXTRA_RETRY_MESSAGE_ID)
-        NotificationHelper.cancelFailureNotification(this, messageId)
-        lifecycleScope.launch(Dispatchers.IO) {
+        AppCoroutineScopes.io.launch {
             val message = App.get().database.messagesDao().getMessage(messageId) ?: return@launch
             withContext(Dispatchers.Main) {
                 retryMessage(message)
+                intent?.removeExtra(EXTRA_RETRY_MESSAGE_ID)
+                NotificationHelper.cancelFailureNotification(this@ThreadActivity, messageId)
             }
         }
     }
@@ -1811,18 +1893,22 @@ class ThreadActivity : BaseActivity() {
 
     private fun saveDraft() {
         val body = binding.etMessage.text?.toString() ?: ""
-        val attachmentUrisJson = JSONArray(pendingAttachmentUris.map { it.toString() }).toString()
-        com.dpad.messaging.helpers.AppCoroutineScopes.io.launch {
+        val attachments = pendingAttachmentUris.toList()
+        val attachmentUrisJson = JSONArray(attachments.map { it.toString() }).toString()
+        val targetThreadId = threadId
+        val targetSubscriptionId = selectedSubId
+        // Application scope: finishing/rotating must not cancel the only save.
+        AppCoroutineScopes.io.launch {
             val dao = App.get().database.draftsDao()
-            if (body.isBlank() && pendingAttachmentUris.isEmpty()) {
-                dao.deleteDraft(threadId)
+            if (body.isBlank() && attachments.isEmpty()) {
+                dao.deleteDraft(targetThreadId)
             } else {
                 dao.insertDraft(
                     com.dpad.messaging.models.Draft(
-                        threadId = threadId,
+                        threadId = targetThreadId,
                         body = body,
                         attachmentUrisJson = attachmentUrisJson,
-                        subscriptionId = selectedSubId
+                        subscriptionId = targetSubscriptionId
                     )
                 )
             }
@@ -1921,7 +2007,9 @@ class ThreadActivity : BaseActivity() {
         updateScheduledUi()
         binding.etMessage.requestFocus()
 
-        lifecycleScope.launch(Dispatchers.IO) {
+        // Application scope: leaving the thread must not cancel a send the
+        // user already confirmed.
+        AppCoroutineScopes.io.launch {
             try {
             val hasAttachment = attachments.isNotEmpty()
             val mode = SendingRouter.decideSendingMode(
@@ -2031,7 +2119,7 @@ class ThreadActivity : BaseActivity() {
                 }
             }
             if (scheduledAtMillis == null) {
-                deleteCameraTempFile()
+                deleteCameraTempFiles(attachments)
                 runCatching { voiceAttachmentFileForSend?.delete() }
             }
             scrollToBottomAfterSend = true
@@ -2045,6 +2133,15 @@ class ThreadActivity : BaseActivity() {
                 withContext(Dispatchers.Main) {
                     if (binding.etMessage.text.isNullOrEmpty()) binding.etMessage.setText(body)
                     else binding.etMessage.append("\n" + body)
+                    if (pendingAttachmentUris.isEmpty() && attachments.isNotEmpty()) {
+                        pendingAttachmentUris.addAll(attachments)
+                        pendingAttachmentUri = attachments.first()
+                        showAttachmentPreview(attachments.first(), requestFocus = false)
+                    }
+                    if (scheduledAtMillis != null) {
+                        pendingScheduledAtMillis = scheduledAtMillis
+                        updateScheduledUi()
+                    }
                     android.widget.Toast.makeText(this@ThreadActivity, e.message ?: "Unable to send", android.widget.Toast.LENGTH_LONG).show()
                 }
             }
@@ -2460,7 +2557,10 @@ class ThreadActivity : BaseActivity() {
                         address = message.address,
                         senderName = message.senderName,
                         body = message.body,
-                        date = message.date
+                        date = message.date,
+                        subscriptionId = message.subscriptionId,
+                        status = message.status,
+                        isEncrypted = message.isEncrypted
                     )
                 )
                 val uri = if (message.isMms) Uri.parse("content://mms/${message.id}")
@@ -2545,7 +2645,7 @@ class ThreadActivity : BaseActivity() {
         }
         // ─────────────────────────────────────────────────────────────────────
 
-        lifecycleScope.launch(Dispatchers.IO) {
+        AppCoroutineScopes.io.launch {
             if (message.isMms) {
                 // ── MMS retry: re-send via MmsSender to all thread recipients ──
                 val recipients = parseJsonArray(message.participantsJson)
@@ -2553,9 +2653,8 @@ class ThreadActivity : BaseActivity() {
                     .ifEmpty { participants.ifEmpty { listOf(phoneNumber) } }
                 if (recipients.isEmpty()) return@launch
 
-                val attachmentUris = parseJsonArray(message.attachmentsJson).mapNotNull { raw ->
-                    runCatching { Uri.parse(raw) }.getOrNull()
-                }
+                val attachmentUris = MmsAttachmentJson.decode(message.attachmentsJson)
+                    .map { it.contentUri }
 
                 val dispatchStarted = MessageSenders.unified.sendMms(
                     context        = this@ThreadActivity,
@@ -2586,14 +2685,30 @@ class ThreadActivity : BaseActivity() {
                     e.printStackTrace()
                 }
             } else {
+                val recipients = parseJsonArray(message.participantsJson)
+                    .filter { it.isNotBlank() }
+                    .ifEmpty { participants.ifEmpty { listOf(phoneNumber) } }
+                    .distinct()
+                if (recipients.isEmpty()) return@launch
                 // Re-send first — creates a fresh OUTBOX row in the CP
-                val dispatchStarted = MessageSenders.unified.sendSms(
-                    context        = this@ThreadActivity,
-                    phoneNumber    = phoneNumber,
-                    body           = message.body,
-                    threadId       = threadId,
-                    subscriptionId = message.subscriptionId
-                )
+                val dispatchStarted = if (recipients.size > 1) {
+                    MessageSenders.unified.sendGroupSmsFanout(
+                        context = this@ThreadActivity,
+                        recipients = recipients,
+                        body = message.body,
+                        fallbackThreadId = threadId,
+                        subscriptionId = message.subscriptionId
+                    )
+                    true
+                } else {
+                    MessageSenders.unified.sendSms(
+                        context        = this@ThreadActivity,
+                        phoneNumber    = recipients.first(),
+                        body           = message.body,
+                        threadId       = threadId,
+                        subscriptionId = message.subscriptionId
+                    )
+                }
                 if (!dispatchStarted) {
                     withContext(Dispatchers.Main) {
                         android.widget.Toast.makeText(
@@ -2699,6 +2814,7 @@ class ThreadActivity : BaseActivity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.select_sim)
             .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                simTouched = true
                 selectedSubId = simEntries[which].first
                 dumberUi?.open()
                 binding.btnSim.text = simEntries[which].second
@@ -2754,9 +2870,18 @@ class ThreadActivity : BaseActivity() {
         private const val PROVIDER_REFRESH_DEBOUNCE_MS = 300L
 
         /** Fresh provider rows replace stale cached copies while older pages are retained. */
-        internal fun mergeMessagePage(cached: List<Message>, fresh: List<Message>): List<Message> {
+        internal fun mergeMessagePage(
+            cached: List<Message>,
+            fresh: List<Message>,
+            dropStaleQueued: Boolean = false
+        ): List<Message> {
             val merged = LinkedHashMap<Triple<Long, Boolean, Boolean>, Message>()
-            cached.forEach { merged[Triple(it.id, it.isMms, it.isIncoming)] = it }
+            cached.forEach { message ->
+                // Local queued rows are authoritative only from the fresh
+                // latest page; a cancelled scheduled message must not linger.
+                if (dropStaleQueued && message.isScheduled && message.type == Message.TYPE_QUEUED) return@forEach
+                merged[Triple(message.id, message.isMms, message.isIncoming)] = message
+            }
             fresh.forEach { merged[Triple(it.id, it.isMms, it.isIncoming)] = it }
             return merged.values.sortedWith(compareBy<Message> { it.date }.thenBy { it.id })
         }

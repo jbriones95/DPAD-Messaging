@@ -100,9 +100,40 @@ public abstract class MmsReceivedReceiver extends BroadcastReceiver {
     public final void onReceive(final Context context, final Intent intent) {
         Log.v(TAG, "MMS has finished downloading, persisting it to the database");
 
-        final String path = intent.getStringExtra(EXTRA_FILE_PATH);
-        final int subscriptionId = intent.getIntExtra(SUBSCRIPTION_ID, Utils.getDefaultSubscriptionId());
+        final String action = intent.getAction();
+        if (!DownloadManager.ACTION_MMS_DOWNLOADED.equals(action) && !MMS_RECEIVED.equals(action)) {
+            Log.w(TAG, "Ignoring MMS download broadcast with unexpected action");
+            return;
+        }
         final String locationUrl = intent.getStringExtra(EXTRA_LOCATION_URL);
+        if (DownloadManager.ACTION_MMS_DOWNLOADED.equals(action) && getResultCode() != android.app.Activity.RESULT_OK) {
+            handleHttpError(context, intent);
+            DownloadManager.finishDownload(locationUrl);
+            onError(context, "MMS download failed");
+            return;
+        }
+
+        final String path = intent.getStringExtra(EXTRA_FILE_PATH);
+        File downloadFile;
+        try {
+            if (path == null) throw new IOException("Missing MMS download path");
+            File cacheDir = context.getCacheDir().getCanonicalFile();
+            downloadFile = new File(path).getCanonicalFile();
+            if (!downloadFile.getPath().startsWith(cacheDir.getPath() + File.separator)) {
+                throw new IOException("MMS download path escapes cache directory");
+            }
+            long length = downloadFile.length();
+            if (length <= 0 || length > 25_000_000L) {
+                throw new IOException("Invalid MMS download size");
+            }
+        } catch (IOException e) {
+            Log.e(TAG, "Rejecting invalid MMS download callback", e);
+            DownloadManager.finishDownload(locationUrl);
+            onError(context, "MMS received, invalid download file");
+            return;
+        }
+        final File mDownloadFile = downloadFile;
+        final int subscriptionId = intent.getIntExtra(SUBSCRIPTION_ID, Utils.getDefaultSubscriptionId());
         final String transactionId = intent.getStringExtra(EXTRA_TRANSACTION_ID);
         Log.v(TAG, path);
 
@@ -113,11 +144,16 @@ public abstract class MmsReceivedReceiver extends BroadcastReceiver {
             String errorMessage = null;
 
             try {
-                File mDownloadFile = new File(path);
                 final int nBytes = (int) mDownloadFile.length();
                 reader = new FileInputStream(mDownloadFile);
                 final byte[] response = new byte[nBytes];
-                reader.read(response, 0, nBytes);
+                int offset = 0;
+                while (offset < nBytes) {
+                    int read = reader.read(response, offset, nBytes - offset);
+                    if (read < 0) break;
+                    offset += read;
+                }
+                if (offset != nBytes) throw new IOException("Short MMS download read");
 
                 final MmsConfig.Overridden mmsConfig = new MmsConfig.Overridden(new MmsConfig(context), null);
                 final String address = parseSenderAddressFromPdu(context, response, locationUrl, mmsConfig);
@@ -137,7 +173,7 @@ public abstract class MmsReceivedReceiver extends BroadcastReceiver {
 
                 List<CommonAsyncTask> tasks = getNotificationTask(context, intent, response, subscriptionId);
                 messageUri = DownloadRequest.persist(context, response, mmsConfig,
-                        locationUrl, transactionId, subscriptionId, null);
+                        locationUrl, transactionId, subscriptionId, null, false);
                 if (messageUri == null) {
                     errorMessage = "MMS received, persistence failed";
                 }
@@ -169,6 +205,7 @@ public abstract class MmsReceivedReceiver extends BroadcastReceiver {
                             Log.e(TAG, "MMS received, io exception", e);
                         }
                     }
+                    mDownloadFile.delete();
                     handleHttpError(context, intent);
                     DownloadManager.finishDownload(intent.getStringExtra(EXTRA_LOCATION_URL));
 

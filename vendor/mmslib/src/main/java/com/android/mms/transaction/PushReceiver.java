@@ -232,7 +232,14 @@ public class PushReceiver extends BroadcastReceiver {
                              if (!allowAutoDownload) {
                                  MmsRequestOverrides.onDownloadDeferred(mContext, uri, subId);
                              } else if (useSystem) {
-                                 DownloadManager.getInstance().downloadMultimediaMessage(mContext, location, transactionId, uri, true, subId);
+                                 try {
+                                     DownloadManager.getInstance().downloadMultimediaMessage(mContext, location, transactionId, uri, true, subId);
+                                 } catch (RuntimeException e) {
+                                     Log.e(TAG, "Failed to start MMS download; leaving it pending for retry", e);
+                                     downloadedUrls.remove(location);
+                                     DownloadManager.finishDownload(location);
+                                     MmsRequestOverrides.onDownloadDeferred(mContext, uri, subId);
+                                 }
                              } else {
                                 Log.v(TAG, "receiving with lollipop method");
                                 MmsRequestManager requestManager = new MmsRequestManager(mContext);

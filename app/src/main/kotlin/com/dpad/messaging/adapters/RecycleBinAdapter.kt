@@ -34,7 +34,10 @@ data class RecycledItem(
     val isConversation: Boolean = false,
     val messageType: Int = Telephony.Sms.MESSAGE_TYPE_INBOX,
     val wasRead: Boolean = true,
-    val participantsJson: String = "[]"
+    val participantsJson: String = "[]",
+    val subscriptionId: Int = -1,
+    val status: Int = -1,
+    val isEncrypted: Boolean = false
 )
 
 /**

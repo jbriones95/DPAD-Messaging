@@ -40,6 +40,9 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
                 val message = dao.getMessage(messageId) ?: return@launch
                 if (!message.isScheduled) return@launch
 
+                // Claim the dispatch immediately: clearing isScheduled here
+                // prevents the integrity checker (or a duplicate alarm) from
+                // failing/re-sending a message already being sent.
                 dao.updateMessage(
                     message.copy(
                         type = Message.TYPE_OUTBOX,
@@ -55,8 +58,8 @@ class ScheduledMessageReceiver : BroadcastReceiver() {
                         val recipients = parseJsonArray(message.participantsJson).ifEmpty {
                             listOf(message.address).filter { it.isNotBlank() }
                         }
-                        val attachments = parseJsonArray(message.attachmentsJson)
-                            .mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+                        val attachments = com.dpad.messaging.models.MmsAttachmentJson
+                            .decode(message.attachmentsJson).map { it.contentUri }
 
                         val oversized = attachments.firstOrNull {
                             !AttachmentPolicy.isWithinMmsLimit(context, it)

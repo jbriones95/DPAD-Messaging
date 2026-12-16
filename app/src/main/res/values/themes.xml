@@ -14,7 +14,6 @@
         <item name="android:statusBarColor">@color/toolbarBg</item>
         <item name="android:navigationBarColor">@color/surface_background</item>
         <item name="android:windowLightStatusBar">@bool/window_light_status_bar</item>
-        <item name="android:windowLightNavigationBar">@bool/window_light_navigation_bar</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="sentMessageBubbleColor">@color/bubbleSentBg</item>

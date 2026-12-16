@@ -48,6 +48,14 @@
     <string name="empty_message">Mensaje vacío</string>
     <string name="message_description_sent">Mensaje enviado: %1$s</string>
     <string name="message_description_received">Mensaje recibido: %1$s</string>
+    <string name="message_description_failed">Mensaje no enviado: %1$s</string>
+    <string name="message_description_sending">Enviando mensaje: %1$s</string>
+    <string name="message_description_scheduled">Mensaje programado: %1$s</string>
+    <string name="attachment_kind_image">Imagen</string>
+    <string name="attachment_kind_audio">Audio</string>
+    <string name="attachment_kind_video">Video</string>
+    <string name="attachment_kind_file">Archivo</string>
+    <string name="photo_position">Foto %1$d de %2$d</string>
     <string name="message_context_position">Mensaje %1$d de %2$d</string>
     <string name="schedule">Programar</string>
     <string name="schedule_set">Establecer hora</string>

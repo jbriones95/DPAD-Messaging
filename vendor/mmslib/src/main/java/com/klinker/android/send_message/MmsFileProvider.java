@@ -25,6 +25,7 @@ import android.text.TextUtils;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 
 public class MmsFileProvider extends ContentProvider {
     @Override
@@ -71,11 +72,36 @@ public class MmsFileProvider extends ContentProvider {
         // cache dir. Strip the leading slash so the download lands in cacheDir and
         // the MmsReceivedReceiver callback can find it.
         String relativePath = uri.getPath().replaceAll("^/+", "");
-        File file = new File(getContext().getCacheDir(), relativePath);
-        int mode = (TextUtils.equals(fileMode, "r") ? ParcelFileDescriptor.MODE_READ_ONLY :
-                ParcelFileDescriptor.MODE_WRITE_ONLY
-                        |ParcelFileDescriptor.MODE_TRUNCATE
-                        |ParcelFileDescriptor.MODE_CREATE);
+        if (TextUtils.isEmpty(relativePath)) {
+            throw new FileNotFoundException("Empty MMS download path");
+        }
+        File cacheDir;
+        File file;
+        try {
+            cacheDir = getContext().getCacheDir().getCanonicalFile();
+            file = new File(cacheDir, relativePath).getCanonicalFile();
+        } catch (IOException e) {
+            throw new FileNotFoundException(e.getMessage());
+        }
+        if (!file.getPath().startsWith(cacheDir.getPath() + File.separator)) {
+            throw new FileNotFoundException("MMS download path escapes cache directory");
+        }
+        int mode;
+        if (TextUtils.equals(fileMode, "r")) {
+            mode = ParcelFileDescriptor.MODE_READ_ONLY;
+        } else if (TextUtils.equals(fileMode, "w") || TextUtils.equals(fileMode, "wt")) {
+            mode = ParcelFileDescriptor.MODE_WRITE_ONLY
+                    | ParcelFileDescriptor.MODE_TRUNCATE
+                    | ParcelFileDescriptor.MODE_CREATE;
+        } else if (TextUtils.equals(fileMode, "wa")) {
+            mode = ParcelFileDescriptor.MODE_WRITE_ONLY
+                    | ParcelFileDescriptor.MODE_APPEND
+                    | ParcelFileDescriptor.MODE_CREATE;
+        } else if (TextUtils.equals(fileMode, "rw")) {
+            mode = ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE;
+        } else {
+            throw new FileNotFoundException("Unsupported file mode: " + fileMode);
+        }
         return ParcelFileDescriptor.open(file, mode);
     }
 }

@@ -32,8 +32,8 @@ sealed class ThreadItem {
     ) : ThreadItem()
 
     companion object {
-        // Reusable calendar to avoid per-call allocations in dayKey()
-        private val calendar = java.util.Calendar.getInstance()
+        // No shared Calendar: fromMessages() may run concurrently on
+        // Dispatchers.Default, and a shared mutable Calendar races.
 
         /**
          * Build a flat list of ThreadItems from raw messages, inserting date headers.
@@ -77,6 +77,7 @@ sealed class ThreadItem {
         }
 
         private fun dayKey(timestamp: Long): Long {
+            val calendar = java.util.Calendar.getInstance()
             calendar.timeInMillis = timestamp
             calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
             calendar.set(java.util.Calendar.MINUTE, 0)

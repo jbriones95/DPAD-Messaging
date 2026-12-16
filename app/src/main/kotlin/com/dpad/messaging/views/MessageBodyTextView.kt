@@ -13,6 +13,7 @@ import android.text.util.Linkify
 import android.text.TextPaint
 import android.util.AttributeSet
 import android.widget.TextView
+import androidx.appcompat.widget.AppCompatTextView
 import androidx.appcompat.app.AlertDialog
 import com.dpad.messaging.R
 import kotlin.math.roundToInt
@@ -22,7 +23,7 @@ class MessageBodyTextView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : TextView(context, attrs, defStyleAttr) {
+) : AppCompatTextView(context, attrs, defStyleAttr) {
 
     private var applyingLinks = false
 

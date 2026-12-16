@@ -113,7 +113,10 @@ class RecycleBinActivity : BaseActivity() {
                             isConversation = rbMsg.isConversation,
                             messageType = messageType,
                             wasRead     = rbMsg.wasRead,
-                            participantsJson = rbMsg.participantsJson
+                            participantsJson = rbMsg.participantsJson,
+                            subscriptionId = rbMsg.subscriptionId,
+                            status = rbMsg.status,
+                            isEncrypted = rbMsg.isEncrypted
                         )
                     }
             }
@@ -222,6 +225,8 @@ class RecycleBinActivity : BaseActivity() {
             put(Telephony.Sms.SEEN, if (item.wasRead) 1 else 0)
             put(Telephony.Sms.TYPE, item.messageType)
             put(Telephony.Sms.THREAD_ID, threadId)
+            if (item.subscriptionId >= 0) put(Telephony.Sms.SUBSCRIPTION_ID, item.subscriptionId)
+            if (item.status >= 0) put(Telephony.Sms.STATUS, item.status)
         }
         return runCatching {
             contentResolver.insert(Telephony.Sms.CONTENT_URI, values) != null

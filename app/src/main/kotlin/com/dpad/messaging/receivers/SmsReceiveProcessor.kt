@@ -23,12 +23,15 @@ internal object SmsReceiveProcessor {
         address: String,
         body: String,
         timestamp: Long,
-        subscriptionId: Int
+        subscriptionId: Int,
+        deliveryId: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
-        val filter = SmsWhitelistManager.check(context, address)
-        if (!filter.allowed) return@withContext false
+        val filter = runCatching { SmsWhitelistManager.check(context, address) }
+            .onFailure { android.util.Log.e("DPAD_MSG", "Sender check unavailable; storing SMS", it) }
+            .getOrNull()
+        if (filter != null && !filter.allowed) return@withContext false
 
-        val stored = SmsPersistence.store(context, address, body, timestamp, subscriptionId)
+        val stored = SmsPersistence.store(context, address, body, timestamp, subscriptionId, deliveryId)
 
         // Persistence is complete. Optional refresh work must never fail the write.
         runCatching {
@@ -36,6 +39,10 @@ internal object SmsReceiveProcessor {
             EventBus.getDefault().post(RefreshConversations())
             EventBus.getDefault().post(RefreshMessages(stored.threadId))
         }
+
+        // A replay (worker retry or direct fallback after WorkManager queued the
+        // same delivery) must not notify or verify a second time.
+        if (!stored.inserted) return@withContext true
 
         try {
             com.dpad.messaging.dumber.DumberVerification.receive(

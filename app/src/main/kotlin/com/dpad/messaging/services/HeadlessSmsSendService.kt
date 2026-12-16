@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.IBinder
 import android.provider.Telephony
+import com.dpad.messaging.App
 import com.dpad.messaging.helpers.AppCoroutineScopes
 import com.dpad.messaging.helpers.MessageSenders
 import kotlinx.coroutines.launch
@@ -52,13 +53,25 @@ class HeadlessSmsSendService : Service() {
         // Resolve (or create) a thread ID for this recipient
         val threadId = resolveThreadId(phoneNumber) ?: return
 
-        MessageSenders.unified.sendSms(
-            context        = this,
-            phoneNumber    = phoneNumber,
-            body           = body,
-            threadId       = threadId,
-            subscriptionId = -1
-        )
+        val sent = try {
+            MessageSenders.unified.sendSms(
+                context        = this,
+                phoneNumber    = phoneNumber,
+                body           = body,
+                threadId       = threadId,
+                subscriptionId = -1
+            )
+        } catch (error: Exception) {
+            android.util.Log.e("DPAD_MSG", "Headless reply failed", error)
+            false
+        }
+        if (!sent) {
+            runCatching {
+                App.get().database.draftsDao().insertDraft(
+                    com.dpad.messaging.models.Draft(threadId = threadId, body = body)
+                )
+            }
+        }
     }
 
     private fun resolveThreadId(address: String): Long? {

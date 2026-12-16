@@ -71,7 +71,9 @@ class DumberSyncService: Service() {
                     }
                     delay(1000)
                 }
-            } finally { receivers.values.forEach { it.cancel() }; stopSelf() }
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { android.util.Log.e("DPAD_MSG", "dumber sync loop stopped", e) }
+              finally { receivers.values.forEach { it.cancel() }; stopSelf() }
         }
         return START_STICKY
     }

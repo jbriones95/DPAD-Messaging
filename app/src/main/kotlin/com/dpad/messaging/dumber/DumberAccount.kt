@@ -43,12 +43,17 @@ object DumberAccount {
     @Synchronized fun read(context: Context): JSONObject {
         if (cached == null) {
             val file = file(context)
-            cached = if (!file.baseFile.exists()) JSONObject() else {
+            cached = if (!file.baseFile.exists()) JSONObject() else runCatching {
                 val data = JSONObject(file.openRead().bufferedReader().use { it.readText() })
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(data.getString("iv"), Base64.NO_WRAP)))
                 JSONObject(String(cipher.doFinal(Base64.decode(data.getString("data"), Base64.NO_WRAP)), Charsets.UTF_8))
-            }
+            }.onFailure {
+                // Corrupt/truncated storage or a lost Keystore key must fail
+                // closed for dumber.chat only — never crash the whole SMS app
+                // (BaseActivity calls into here on every resume).
+                android.util.Log.e("DPAD_MSG", "dumber.chat account storage unreadable; treating as disconnected", it)
+            }.getOrDefault(JSONObject())
             migrateLegacyRoot(cached!!)
         }
         return JSONObject(cached.toString())
@@ -100,9 +105,18 @@ object DumberAccount {
     fun forSim(context: Context, sim: DumberSubscriptions.Sim?): String? {
         if (sim == null) return null
         val binding = read(context).optJSONObject("sim_bindings")?.optJSONObject(sim.id.toString()) ?: return null
-        if (sim.cardId >= 0 && binding.optInt("card_id", -1) >= 0 && sim.cardId != binding.optInt("card_id")) return null
+        val bindingCardId = binding.optInt("card_id", -1)
+        val hasCardIdentity = sim.cardId >= 0 && bindingCardId >= 0
+        if (hasCardIdentity && sim.cardId != bindingCardId) return null
+        val reported = binding.optString("reported_number")
+        val hasNumberIdentity = sim.number != null && reported.isNotBlank()
+        if (hasNumberIdentity && sim.number != reported) return null
+        // Pre-API-29 devices often report neither a card ID nor a line
+        // number. A subscription-ID-only match could hand this account to a
+        // replacement SIM that reuses the slot, so fail closed.
+        if (!hasCardIdentity && !hasNumberIdentity) return null
         val account = binding.optString("account")
-        if (!enabled(context, account) || (sim.number != null && binding.optString("reported_number").isNotBlank() && sim.number != binding.optString("reported_number"))) return null
+        if (!enabled(context, account)) return null
         return account
     }
     fun forSubscription(context: Context, subscription: Int): String? = forSim(context, DumberSubscriptions.selected(context, subscription))

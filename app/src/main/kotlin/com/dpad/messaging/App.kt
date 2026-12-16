@@ -62,7 +62,7 @@ class App : Application() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Incoming SMS and MMS messages"
-                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
                 enableVibration(true)
                 enableLights(true)
                 lightColor = accent
@@ -90,7 +90,7 @@ class App : Application() {
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Incoming SMS and MMS messages without heads-up banners"
-                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
                 enableVibration(false)
                 enableLights(false)
             }
@@ -128,6 +128,8 @@ class App : Application() {
         }
     }
 
+    // Only called from refreshNotificationChannels(), which guards API 26+.
+    @android.annotation.SuppressLint("NewApi")
     private fun createIncomingMessageChannel(
         manager: NotificationManager,
         id: String,
@@ -138,7 +140,7 @@ class App : Application() {
         val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Incoming SMS and MMS messages"
             enableVibration(true)
-            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
             this.vibrationPattern = vibrationPattern
             enableLights(true)
             lightColor = accent

@@ -399,7 +399,11 @@ class SettingsActivity : BaseActivity() {
             summary   = getString(R.string.backup_create_summary),
             onClick   = {
                 val datePart = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                backupLauncher.launch("DPAD-Messaging-backup-$datePart.json")
+                try {
+                    backupLauncher.launch("DPAD-Messaging-backup-$datePart.json")
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_LONG).show()
+                }
             }
         )
         navRow(
@@ -407,7 +411,11 @@ class SettingsActivity : BaseActivity() {
             label     = getString(R.string.backup_restore),
             summary   = getString(R.string.backup_restore_summary),
             onClick   = {
-                restoreLauncher.launch(arrayOf("application/json", "*/*"))
+                try {
+                    restoreLauncher.launch(arrayOf("application/json", "*/*"))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_LONG).show()
+                }
             }
         )
 
@@ -469,10 +477,20 @@ class SettingsActivity : BaseActivity() {
             label     = getString(R.string.notifications),
             summary   = getString(R.string.notifications_summary),
             onClick   = {
-                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:" + packageName)
+                    }
                 }
-                startActivity(intent)
+                try {
+                    startActivity(intent)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_LONG).show()
+                }
             }
         )
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -590,10 +608,14 @@ class SettingsActivity : BaseActivity() {
         String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
 
     private fun openNotificationChannelSettings(channelId: String) {
-        startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
-        })
+        try {
+            startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+            })
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun installUpdate(apk: java.io.File) {

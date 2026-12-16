@@ -41,8 +41,12 @@ object ScheduledMessageIntegrityChecker {
         dao: com.dpad.messaging.databases.daos.MessagesDao,
         message: Message
     ) {
+        // Re-read: the snapshot may be stale (the receiver may have
+        // dispatched and cleared isScheduled since it was loaded).
+        val current = dao.getMessage(message.id) ?: return
+        if (!current.isScheduled) return
         dao.updateMessage(
-            message.copy(
+            current.copy(
                 type = Message.TYPE_FAILED,
                 status = Message.STATUS_FAILED,
                 isScheduled = false,

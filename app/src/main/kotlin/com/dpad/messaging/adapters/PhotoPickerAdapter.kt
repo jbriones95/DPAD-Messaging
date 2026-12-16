@@ -28,7 +28,7 @@ class PhotoPickerAdapter(
     }
 
     override fun onBindViewHolder(holder: PhotoViewHolder, position: Int) {
-        holder.bind(photos[position])
+        holder.bind(photos[position], position, photos.size)
     }
 
     override fun onViewRecycled(holder: PhotoViewHolder) {
@@ -42,8 +42,11 @@ class PhotoPickerAdapter(
         val binding: ItemPhotoBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(uri: Uri) {
+        fun bind(uri: Uri, position: Int = 0, total: Int = 0) {
             binding.root.setOnClickListener { onClick(uri) }
+            binding.root.contentDescription = binding.root.context.getString(
+                com.dpad.messaging.R.string.photo_position, position + 1, total
+            )
             Glide.with(binding.ivPhoto)
                 .load(uri)
                 .centerCrop()

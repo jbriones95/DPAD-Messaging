@@ -41,7 +41,10 @@ object DumberVerification {
         DumberAccount.update(context) { state ->
             val pending = state.optJSONObject("verification") ?: return@update
             if (subscription < 0 || pending.optInt("subscription", -1) != subscription) return@update
-            if (System.currentTimeMillis() > pending.optLong("expires") || pending.has("code")) return@update
+            if (System.currentTimeMillis() > pending.optLong("expires")) return@update
+            // A newer distinct SMS code supersedes one already in flight:
+            // keep only the latest (the worker re-reads "code" at run time).
+            if (pending.has("code") && pending.optString("code") == code) return@update
             if (pending.optString("tried").split(',').contains(code)) return@update
             pending.put("code", code)
             state.remove("error")

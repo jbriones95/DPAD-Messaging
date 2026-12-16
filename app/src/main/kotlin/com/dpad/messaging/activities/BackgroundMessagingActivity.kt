@@ -96,12 +96,15 @@ class BackgroundMessagingActivity : BaseActivity() {
             getString(if (coverAvailable) R.string.cover_available else R.string.cover_unavailable)
         ) {
             if (coverAvailable) {
+                val previewId = 2_000_000_002
                 CoverScreenNotifier.notify(
                     this,
-                    2_000_000_002,
+                    previewId,
                     getString(R.string.cover_alert_preview)
                 )
                 Toast.makeText(this, R.string.cover_alert_sent, Toast.LENGTH_SHORT).show()
+                // One-shot preview: clear it so it cannot be re-shown forever.
+                container.postDelayed({ CoverScreenNotifier.cancel(this, previewId) }, 15_000L)
             } else {
                 Toast.makeText(this, R.string.cover_unavailable, Toast.LENGTH_SHORT).show()
             }

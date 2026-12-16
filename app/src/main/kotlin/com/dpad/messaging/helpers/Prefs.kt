@@ -30,6 +30,7 @@ class Prefs private constructor(context: Context) {
         private const val KEY_MUTED_THREADS       = "muted_threads"
         private const val KEY_PINNED_THREADS      = "pinned_threads"
         private const val KEY_ARCHIVED_THREADS    = "archived_threads"
+        private const val KEY_CUSTOM_TITLE_PREFIX = "custom_title_"
         private const val KEY_APP_THEME_MODE      = "app_theme_mode"
         private const val KEY_APP_ACCENT          = "app_accent"
         private const val KEY_DATE_FORMAT         = "date_format"
@@ -269,6 +270,23 @@ class Prefs private constructor(context: Context) {
             .mapNotNull { it.toLongOrNull() }.toSet()
     }
 
+    /** User-renamed conversation title, persisted outside Telephony. */
+    fun getCustomThreadTitle(threadId: Long): String? =
+        prefs.getString(KEY_CUSTOM_TITLE_PREFIX + threadId, null)?.takeIf { it.isNotBlank() }
+
+    fun setCustomThreadTitle(threadId: Long, title: String?) {
+        val editor = prefs.edit()
+        if (title.isNullOrBlank()) editor.remove(KEY_CUSTOM_TITLE_PREFIX + threadId)
+        else editor.putString(KEY_CUSTOM_TITLE_PREFIX + threadId, title)
+        editor.apply()
+    }
+
+    fun getAllCustomThreadTitles(): Map<Long, String> = prefs.all.entries.mapNotNull { (key, value) ->
+        val id = key.removePrefix(KEY_CUSTOM_TITLE_PREFIX).takeIf { it != key }?.toLongOrNull()
+        val title = value as? String
+        if (id != null && !title.isNullOrBlank()) id to title else null
+    }.toMap()
+
     /** UI scale preference. One of [UI_SCALE_COMPACT], [UI_SCALE_NORMAL], [UI_SCALE_LARGE], [UI_SCALE_XLARGE]. */
     var uiScale: String
         get() = prefs.getString(KEY_UI_SCALE, UI_SCALE_NORMAL) ?: UI_SCALE_NORMAL
@@ -292,6 +310,13 @@ class Prefs private constructor(context: Context) {
         val raw = prefs.getString(KEY_CONTACT_COLOR_PREFIX + normalizedNumber, null) ?: return null
         return raw.toIntOrNull()
     }
+
+    /** All custom contact colors keyed by normalized number. */
+    fun getAllContactColors(): Map<String, Int> = prefs.all.entries.mapNotNull { (key, value) ->
+        val number = key.removePrefix(KEY_CONTACT_COLOR_PREFIX).takeIf { it != key }
+        val color = (value as? String)?.toIntOrNull()
+        if (number != null && color != null) number to color else null
+    }.toMap()
 
     /** Persists (or clears, when [color] is null) the color for a phone number. */
     /** All custom contact colors, keyed by normalized number. */

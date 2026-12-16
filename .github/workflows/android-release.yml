@@ -47,15 +47,25 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      - name: Verify tag matches build versionName
+      - name: Verify tag matches version and exceeds experimental builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          tag="${{ inputs.release_tag || github.ref_name }}"
-          expected="${tag#v}"
-          actual="$(grep -o 'versionName = \"[^\"]*\"' app/build.gradle.kts | head -1 | cut -d\" -f2)"
-          if [[ "$expected" != "$actual" ]]; then
-            echo "Tag $tag does not match versionName $actual in app/build.gradle.kts" >&2
+          build_version="$(grep -E 'versionName\s*=' app/build.gradle.kts | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1)"
+          expected_tag="v$build_version"
+          if [[ "$RELEASE_TAG" != "$expected_tag" ]]; then
+            echo "Tag $RELEASE_TAG does not match versionName $expected_tag in app/build.gradle.kts" >&2
             exit 1
           fi
+          stable_code="$(grep -E 'versionCode\s*=.*\?:' app/build.gradle.kts | grep -oE '[0-9]{5,}' | tail -n1)"
+          latest_exp="$(gh api -H "Accept: application/vnd.github+json" "repos/$GITHUB_REPOSITORY/releases/tags/experimental" \
+            | jq -r '[.assets[].name | select(test("^app-experimental-[0-9]+\\.apk$")) | capture("^app-experimental-(?<n>[0-9]+)\\.apk$").n | tonumber] | max // 0')"
+          if [[ -n "$latest_exp" && "$latest_exp" != "null" && "$stable_code" -le "$latest_exp" ]]; then
+            echo "Stable versionCode $stable_code must exceed latest experimental versionCode $latest_exp" >&2
+            exit 1
+          fi
+          echo "Verified tag $RELEASE_TAG (versionCode $stable_code > latest experimental $latest_exp)"
 
       - name: Wait for successful branch CI
         id: ci

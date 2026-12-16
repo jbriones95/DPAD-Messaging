@@ -13,6 +13,7 @@ import com.dpad.messaging.R
 import com.dpad.messaging.activities.ThreadActivity
 import com.dpad.messaging.receivers.DirectReplyReceiver
 import com.dpad.messaging.receivers.MarkAsReadReceiver
+import com.dpad.messaging.receivers.NotificationDismissReceiver
 
 /**
  * Builds and posts notifications for incoming messages.
@@ -120,6 +121,15 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val deletePI = PendingIntent.getBroadcast(
+            context,
+            notifId,
+            Intent(context, NotificationDismissReceiver::class.java).apply {
+                putExtra(NotificationDismissReceiver.EXTRA_NOTIFICATION_ID, notifId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val markReadAction = NotificationCompat.Action(
             0,
             context.getString(R.string.mark_as_read),
@@ -147,6 +157,7 @@ object NotificationHelper {
             .setContentText(body)
             .setStyle(messageStyle)
             .setContentIntent(openPI)
+            .setDeleteIntent(deletePI)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setSilent(silentUnknownSender)
@@ -177,6 +188,9 @@ object NotificationHelper {
                     .setColorized(true)
                     .setContentTitle(senderName)
                     .setContentText(context.getString(R.string.new_message))
+                    .setContentIntent(openPI)
+                    .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_MESSAGE)
                     .build()
                 builder
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -189,6 +203,9 @@ object NotificationHelper {
                     .setColorized(true)
                     .setContentTitle(context.getString(R.string.app_name))
                     .setContentText(context.getString(R.string.new_message))
+                    .setContentIntent(openPI)
+                    .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_MESSAGE)
                     .build()
                 builder
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -201,15 +218,11 @@ object NotificationHelper {
 
         context.getSystemService(NotificationManager::class.java)
             .notify(notifId, builder.build())
-        CoverScreenNotifier.notify(
-            context,
-            notifId,
-            when (Prefs.get().lockScreenPrivacy) {
-                Prefs.PRIVACY_NONE -> context.getString(R.string.new_message)
-                Prefs.PRIVACY_SENDER_ONLY -> senderName
-                else -> "$senderName: $body"
-            }
-        )
+        CoverScreenNotifier.notifyMessage(context, notifId, senderName, body)
+    }
+
+    fun cancelCoverAlert(context: Context, notifId: Int) {
+        CoverScreenNotifier.cancel(context, notifId)
     }
 
     fun cancelNotification(context: Context, notifId: Int) {
@@ -241,6 +254,7 @@ object NotificationHelper {
             .setContentText(context.getString(R.string.mms_download_pending_text))
             .setContentIntent(downloadPendingIntent)
             .setAutoCancel(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setPriority(
                 if (quietNotification) NotificationCompat.PRIORITY_DEFAULT

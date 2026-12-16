@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dumber_group_message_hint">Mensaje cifrado</string>
+    <string name="dumber_group_join">Unirse al grupo</string>
+    <string name="dumber_group_decline">Rechazar invitación</string>
+    <string name="dumber_group_details">Detalles del grupo</string>
+    <string name="dumber_group_refresh">Actualizar</string>
+    <string name="dumber_group_pending">Pendiente</string>
+    <string name="dumber_group_unknown_sender">Participante desconocido</string>
+    <string name="dumber_group_unable_to_decrypt">No se puede descifrar</string>
+    <string name="dumber_group_unsupported">Mensaje no compatible</string>
+    <string name="dumber_group_unsent_count">Sin enviar (%1$d)</string>
+    <string name="dumber_group_disconnected">Vuelve a conectar la cuenta original</string>
+    <string name="dumber_group_invited">Invitación al grupo</string>
+    <string name="dumber_group_left">Ya no eres miembro del grupo</string>
+    <string name="dumber_group_read_only">No está permitido enviar</string>
+    <string name="dumber_group_options">Opciones del grupo</string>
+    <string name="dumber_group_leave">Abandonar grupo</string>
+    <string name="dumber_group_encryption_info">Los textos del grupo están cifrados de extremo a extremo y nunca vuelven a SMS/MMS. Los nombres y la membresía son visibles para el servidor. Los nuevos miembros ven los mensajes desde su incorporación.</string>
+    <string name="dumber_group_choose_participants">Elige participantes o continúa sin ninguno e invítalos después.</string>
+</resources>
