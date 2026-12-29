@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.26
+
+- D-pad navigation no longer gets stuck at the top of a conversation. At the oldest message, Up stays there and Down moves back through the chat normally, and pressing Down from the toolbar lands on the first visible message instead of jumping to the newest one.
+- Search now finds words in older messages, not just conversation names and the latest preview. Matching conversations show the older message's text and date, and the search runs against the phone's message database without loading the whole chat history.
+
 ## 0.5.25
 
 This update is mostly about reliability: fewer messages lost, duplicated, or sent to the wrong place.
