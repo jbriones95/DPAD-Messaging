@@ -40,8 +40,10 @@ import com.dpad.messaging.helpers.ContactColors
 import com.dpad.messaging.helpers.ExternalComposeIntentParser
 import com.dpad.messaging.extensions.markThreadAsReadInTelephony
 import com.dpad.messaging.extensions.markThreadAsUnreadInTelephony
+import com.dpad.messaging.helpers.MessageSearchMatch
 import com.dpad.messaging.helpers.Prefs
 import com.dpad.messaging.helpers.ThemeManager
+import com.dpad.messaging.helpers.searchMessages
 import com.dpad.messaging.models.Draft
 import com.dpad.messaging.models.Conversation
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +64,8 @@ class MainActivity : BaseActivity() {
 
     /** Debounce job for search filtering — cancels and reschedules on each keystroke */
     private var searchDebounceJob: Job? = null
+    private var messageSearchJob: Job? = null
+    private var currentMessageMatches: Map<Long, MessageSearchMatch> = emptyMap()
     private var currentSearchQuery = ""
 
     /** Debounce job for RefreshConversations events — coalesces bursts of SMS into one reload. */
@@ -460,11 +464,23 @@ class MainActivity : BaseActivity() {
         binding.conversationError.visibility = View.GONE
         val visibleConversations = if (isSearchVisible && currentSearchQuery.length >= 2) {
             val query = currentSearchQuery.lowercase()
-            conversations.filter {
-                it.title.lowercase().contains(query) ||
-                    it.snippet.lowercase().contains(query) ||
-                    it.phoneNumber.contains(query, ignoreCase = true)
-            }
+            val messageMatches = currentMessageMatches
+            conversations.mapNotNull { conversation ->
+                val localMatch = conversation.title.lowercase().contains(query) ||
+                    conversation.snippet.lowercase().contains(query) ||
+                    conversation.phoneNumber.contains(query, ignoreCase = true)
+                val messageMatch = messageMatches[conversation.threadId]
+                when {
+                    messageMatch != null -> conversation.copy(
+                        snippet = messageMatch.snippet,
+                        date = messageMatch.date
+                    )
+                    localMatch -> conversation
+                    else -> null
+                }
+            }.sortedWith(
+                compareByDescending<Conversation> { it.pinned }.thenByDescending { it.date }
+            )
         } else conversations
         selectedThreadIds.retainAll(
             visibleConversations.filter { it.group == null }.mapTo(HashSet()) { it.threadId }
@@ -522,40 +538,33 @@ class MainActivity : BaseActivity() {
 
     private fun submitSearch() {
         val query = binding.etSearch.text?.toString().orEmpty().trim()
-        currentSearchQuery = query
         searchDebounceJob?.cancel()
         if (query.length < 2) {
+            currentSearchQuery = query
+            messageSearchJob?.cancel()
+            currentMessageMatches = emptyMap()
             displayConversations(ConversationCache.get().orEmpty())
             return
         }
-        lifecycleScope.launch {
-            val pinnedIds = Prefs.get().getPinnedThreadIds()
-            val mutedIds = Prefs.get().getMutedThreadIds()
-            val all = try {
-                ConversationCache.get() ?: withContext(Dispatchers.IO) {
-                    getConversationsFromTelephony(
-                        App.get().contactHelper,
-                        pinnedIds,
-                        mutedThreadIds = mutedIds
-                    )
-                }.also { ConversationCache.put(it) }
-            } catch (e: Exception) {
-                Snackbar.make(binding.root, R.string.conversations_load_failed, Snackbar.LENGTH_LONG).show()
-                return@launch
-            }
-            displayConversations(all, focusResults = true)
-        }
+        runSearch(query, focusResults = true)
     }
 
     private fun filterConversations(query: String) {
+        runSearch(query.trim(), focusResults = false)
+    }
+
+    /** Filters by title/latest snippet first, then adds conversations with older message matches. */
+    private fun runSearch(query: String, focusResults: Boolean) {
         currentSearchQuery = query
-        // Search only executes if query is at least 2 characters (or user pressed DPAD CENTER)
+        messageSearchJob?.cancel()
         if (query.length < 2) {
+            currentMessageMatches = emptyMap()
             // Show all conversations when search is cleared or too short
             loadConversations()
             return
         }
-        lifecycleScope.launch {
+        currentMessageMatches = emptyMap()
+        messageSearchJob = lifecycleScope.launch {
             val pinnedIds = Prefs.get().getPinnedThreadIds()
             val mutedIds = Prefs.get().getMutedThreadIds()
             val all = try {
@@ -570,7 +579,15 @@ class MainActivity : BaseActivity() {
                 Snackbar.make(binding.root, R.string.conversations_load_failed, Snackbar.LENGTH_LONG).show()
                 return@launch
             }
-            displayConversations(all)
+            if (currentSearchQuery != query) return@launch
+            displayConversations(all, focusResults = focusResults)
+            // SQLite filters matching messages on-device; no message history is loaded.
+            val matches = withContext(Dispatchers.IO) {
+                runCatching { searchMessages(query) }.getOrDefault(emptyMap())
+            }
+            if (currentSearchQuery != query) return@launch
+            currentMessageMatches = matches
+            displayConversations(all, focusResults = focusResults)
         }
     }
 
@@ -804,6 +821,9 @@ class MainActivity : BaseActivity() {
         binding.searchBar.visibility = View.GONE
         binding.toolbar.visibility = View.VISIBLE
         binding.etSearch.text?.clear()
+        searchDebounceJob?.cancel()
+        messageSearchJob?.cancel()
+        currentMessageMatches = emptyMap()
         currentSearchQuery = ""
         loadConversations()
         binding.btnSearch.requestFocus()

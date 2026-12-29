@@ -504,10 +504,11 @@ class ThreadActivity : BaseActivity() {
             startActivity(intent)
         }
 
-        // D-Pad DOWN from any toolbar button → focus the message list (or compose bar when empty)
+        // D-Pad DOWN from any toolbar button → focus the first visible message
+        // (or the compose bar when the conversation is empty).
         val goToMessages = View.OnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN) {
-                if (threadAdapter.itemCount > 0) binding.rvMessages.focusLastItem()
+                if (threadAdapter.itemCount > 0) binding.rvMessages.focusFirstItem()
                 else binding.etMessage.requestFocus()
                 true
             } else false

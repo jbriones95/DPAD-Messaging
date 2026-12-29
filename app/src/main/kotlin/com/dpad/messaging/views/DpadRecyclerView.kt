@@ -45,7 +45,15 @@ class DpadRecyclerView @JvmOverloads constructor(
                 FOCUS_UP -> {
                     val firstVisible = lm.findFirstVisibleItemPosition()
                     val focusedPos = getFocusedAdapterPosition(focused)
-                    if (firstVisible <= 0 && (focusedPos <= 0 || focusedPos == RecyclerView.NO_POSITION)) {
+                    // At the top of the list there may be non-focusable rows
+                    // above the focused item (e.g. a date header at position 0),
+                    // so checking only focusedPos <= 0 misses the edge and lets
+                    // focus escape above the list.
+                    val atTop = firstVisible <= 0 && (
+                        focusedPos == RecyclerView.NO_POSITION ||
+                            !hasFocusableItemBefore(focusedPos)
+                        )
+                    if (atTop) {
                         onTopEdgeReached?.invoke()
                         if (consumeUpAtTop) return focused
                         // Let the framework find the next focusable view above this RecyclerView
@@ -66,7 +74,10 @@ class DpadRecyclerView @JvmOverloads constructor(
                     val itemCount = adapter?.itemCount ?: 0
                     val lastVisible = lm.findLastVisibleItemPosition()
                     val focusedPos = getFocusedAdapterPosition(focused)
-                    if (itemCount > 0 && lastVisible >= itemCount - 1 && focusedPos >= itemCount - 1) {
+                    val atBottom = itemCount > 0 && lastVisible >= itemCount - 1 &&
+                        focusedPos != RecyclerView.NO_POSITION &&
+                        !hasFocusableItemAfter(focusedPos)
+                    if (atBottom) {
                         val handled = onBottomEdgeReached
                         if (handled != null) {
                             // The callback fully owns focus handling; skip the default
@@ -82,6 +93,32 @@ class DpadRecyclerView @JvmOverloads constructor(
         }
 
         return super.focusSearch(focused, direction)
+    }
+
+    /** True when any laid-out item before [position] contains a focusable view. */
+    private fun hasFocusableItemBefore(position: Int): Boolean {
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            val childPos = getChildAdapterPosition(child)
+            if (childPos in 0 until position &&
+                findFocusableDescendant(child) != null
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** True when any laid-out item after [position] contains a focusable view. */
+    private fun hasFocusableItemAfter(position: Int): Boolean {
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            val childPos = getChildAdapterPosition(child)
+            if (childPos > position && findFocusableDescendant(child) != null) {
+                return true
+            }
+        }
+        return false
     }
 
     /** True when [view] sits inside a different RecyclerView nested in an item. */
