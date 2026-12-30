@@ -157,7 +157,7 @@ class SettingsActivity : BaseActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_STAR) { finish(); return true }
+        if (isBackKey(keyCode)) { finish(); return true }
         return super.onKeyDown(keyCode, event)
     }
 
@@ -299,6 +299,13 @@ class SettingsActivity : BaseActivity() {
             summary   = getString(R.string.send_on_enter_summary),
             getValue  = { prefs.sendOnEnter },
             setValue  = { prefs.sendOnEnter = it }
+        )
+        toggleRow(
+            container = c,
+            label     = getString(R.string.star_key_back),
+            summary   = getString(R.string.star_key_back_summary),
+            getValue  = { prefs.starKeyGoesBack },
+            setValue  = { prefs.starKeyGoesBack = it }
         )
         toggleRow(
             container = c,

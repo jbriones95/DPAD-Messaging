@@ -228,25 +228,24 @@ class NewConversationActivity : BaseActivity() {
 
         // Contacts-first flow: resolve/create the thread and open it.
         lifecycleScope.launch {
-            val threadId = withContext(Dispatchers.IO) {
-                resolveOrCreateThreadId(recipients)
-            }
-            if (threadId != null) {
-                withContext(Dispatchers.IO) {
+            val (threadId, title) = withContext(Dispatchers.IO) {
+                val resolvedId = resolveOrCreateThreadId(recipients)
+                if (resolvedId != null) {
                     // Preserve forwarded/shared text as a draft body in thread compose,
                     // without destroying an existing unsent draft.
                     if (pendingPrefillBody.isNotBlank() &&
-                        App.get().database.draftsDao().getDraft(threadId) == null
+                        App.get().database.draftsDao().getDraft(resolvedId) == null
                     ) {
                         App.get().database.draftsDao().insertDraft(
-                            Draft(threadId = threadId, body = pendingPrefillBody)
+                            Draft(threadId = resolvedId, body = pendingPrefillBody)
                         )
                     }
                 }
-
+                resolvedId to recipients.joinToString(", ") { App.get().contactHelper.getDisplayName(it) }
+            }
+            if (threadId != null) {
                 val intent = Intent(this@NewConversationActivity, ThreadActivity::class.java).apply {
                     putExtra(ThreadActivity.EXTRA_THREAD_ID, threadId)
-                    val title = recipients.joinToString(", ") { App.get().contactHelper.getDisplayName(it) }
                     putExtra(ThreadActivity.EXTRA_THREAD_TITLE, title)
                     putExtra(ThreadActivity.EXTRA_PHONE_NUMBER, recipients.first())
                     if (recipients.size > 1) {
@@ -297,6 +296,7 @@ class NewConversationActivity : BaseActivity() {
             val results = withContext(Dispatchers.IO) {
                 App.get().contactHelper.search(query)
             }
+            if (binding.etRecipient.text?.toString().orEmpty() != query) return@launch
             suggestions.clear()
             suggestions.addAll(results)
             suggestionsAdapter.clear()
@@ -515,7 +515,7 @@ class NewConversationActivity : BaseActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_STAR) { finish(); return true }
+        if (isBackKey(keyCode)) { finish(); return true }
         return super.onKeyDown(keyCode, event)
     }
 

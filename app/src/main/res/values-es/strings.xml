@@ -384,4 +384,8 @@
     <string name="closed_phone_cover">Alertas de pantalla externa</string>
     <string name="view_full_message">Ver mensaje completo</string>
     <string name="mms_download_unavailable">Este mensaje no tiene contenido descargable.</string>
+    <string name="star_key_back">La tecla asterisco vuelve atrás</string>
+    <string name="star_key_back_summary">Mantener pulsado * actúa como Atrás. Desactívalo para usar * con normalidad.</string>
+    <string name="no_matching_messages">Ningún mensaje coincide con tu búsqueda.</string>
+    <string name="message_not_found">Mensaje no encontrado.</string>
 </resources>

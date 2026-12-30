@@ -76,4 +76,31 @@ class DpadRecyclerViewTest {
         val down = rv.focusSearch(firstMessage, View.FOCUS_DOWN)
         assertTrue(down != null && down !== firstMessage)
     }
+
+    @Test
+    fun detachedFocusedViewDoesNotTriggerTopEdgeEscape() {
+        val activity = Robolectric.buildActivity(androidx.appcompat.app.AppCompatActivity::class.java)
+            .setup().get()
+        val root = FrameLayout(activity)
+        var escaped = false
+        val rv = DpadRecyclerView(activity).apply {
+            layoutManager = LinearLayoutManager(activity).apply { stackFromEnd = true }
+            adapter = ItemAdapter(30)
+            consumeUpAtTop = true
+            onTopEdgeReached = { escaped = true }
+        }
+        root.addView(rv, FrameLayout.LayoutParams(400, 400))
+        activity.setContentView(root)
+        rv.scrollToPosition(0)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 400, 400)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        val detached = TextView(activity)
+        rv.focusSearch(detached, View.FOCUS_UP)
+        org.junit.Assert.assertFalse(escaped)
+    }
 }

@@ -125,6 +125,8 @@ class MainActivity : BaseActivity() {
         ThemeManager.applyAccentColor(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Contacts may have changed while the app process was not observing them.
+        App.get().contactHelper.clearCache()
 
         // Activity Result API for requesting SMS role (Android Q+)
         requestRoleLauncher = registerForActivityResult(
@@ -224,7 +226,10 @@ class MainActivity : BaseActivity() {
             onConversationClick = { conversation ->
                 if (conversation.group != null) openThread(conversation)
                 else if (selectedThreadIds.isNotEmpty()) toggleSelection(conversation)
-                else openThread(conversation)
+                else openThread(
+                    conversation,
+                    focusMatch = if (isSearchVisible) currentMessageMatches[conversation.threadId] else null
+                )
             },
             onConversationLongClick = { conversation -> if (conversation.group != null) openThread(conversation) else toggleSelection(conversation) },
             onConversationMenuClick = { _, conversation -> if (conversation.group != null) openThread(conversation) else showConversationContextMenu(conversation) },
@@ -238,6 +243,15 @@ class MainActivity : BaseActivity() {
             // When D-Pad UP leaves the top of the list, move focus to toolbar
             onTopEdgeReached = {
                 binding.btnNewConversation.requestFocus()
+            }
+            // Sideways exits reach the toolbar without scrolling to the top.
+            onLeftNavigation = {
+                if (isSearchVisible) binding.etSearch.requestFocus()
+                else binding.btnNewConversation.requestFocus()
+            }
+            onRightNavigation = {
+                if (isSearchVisible) binding.btnSearchSubmit.requestFocus()
+                else binding.btnSearch.requestFocus()
             }
         }
     }
@@ -393,8 +407,9 @@ class MainActivity : BaseActivity() {
                     )
                 }
                 if (!isActive) return@launch
-                displayConversations(baseConversations + groups)
-                ConversationCache.put(baseConversations + groups)
+                val baseWithGroups = carryOverContactTitles(baseConversations, ConversationCache.get()) + groups
+                displayConversations(baseWithGroups)
+                ConversationCache.put(baseWithGroups)
                 binding.loadingConversations.visibility = View.GONE
                 binding.rvConversations.visibility = View.VISIBLE
 
@@ -446,7 +461,13 @@ class MainActivity : BaseActivity() {
                 .map { it.trim() }
                 .filter { it.isNotBlank() }
             val names = numbers.map { contactHelper.getDisplayName(it) }
-            val title = if (numbers.size > 1) names.joinToString(", ") else names.firstOrNull() ?: conversation.phoneNumber
+            val title = if (conversation.usesCustomTitle && conversation.title.isNotBlank()) {
+                conversation.title
+            } else if (numbers.size > 1) {
+                names.joinToString(", ")
+            } else {
+                names.firstOrNull() ?: conversation.phoneNumber
+            }
             conversation.copy(
                 title = title,
                 photoUri = conversation.phoneNumber.takeIf(String::isNotBlank)
@@ -455,6 +476,27 @@ class MainActivity : BaseActivity() {
                 muted = conversation.threadId in mutedIds,
                 unreadCount = unreadCounts[conversation.threadId] ?: if (conversation.read) 0 else 1
             )
+        }
+    }
+
+    /** Keeps previously resolved names while the fresh provider snapshot is re-enriched. */
+    private fun carryOverContactTitles(
+        fresh: List<Conversation>,
+        previous: List<Conversation>?
+    ): List<Conversation> {
+        if (previous.isNullOrEmpty()) return fresh
+        val byThread = previous.filter { it.group == null }.associateBy { it.threadId }
+        return fresh.map { conversation ->
+            if (conversation.usesCustomTitle) return@map conversation
+            val old = byThread[conversation.threadId] ?: return@map conversation
+            if (old.participants == conversation.participants &&
+                old.isGroupConversation == conversation.isGroupConversation &&
+                old.title.isNotBlank()
+            ) {
+                conversation.copy(title = old.title, photoUri = old.photoUri)
+            } else {
+                conversation
+            }
         }
     }
 
@@ -593,7 +635,7 @@ class MainActivity : BaseActivity() {
 
     // ─── Navigation ─────────────────────────────────────────────────────────
 
-    private fun openThread(conversation: Conversation) {
+    private fun openThread(conversation: Conversation, focusMatch: MessageSearchMatch? = null) {
         conversation.group?.let { group ->
             startActivity(Intent(this, DumberGroupActivity::class.java).putExtra("account", group.account).putExtra("room", group.room)); return
         }
@@ -604,6 +646,10 @@ class MainActivity : BaseActivity() {
             putExtra(ThreadActivity.EXTRA_PHONE_NUMBER, conversation.phoneNumber)
             if (conversation.participants.isNotBlank()) {
                 putExtra(ThreadActivity.EXTRA_PARTICIPANTS, conversation.participants)
+            }
+            if (focusMatch != null && focusMatch.messageId > 0L) {
+                putExtra(ThreadActivity.EXTRA_FOCUS_MESSAGE_ID, focusMatch.messageId)
+                putExtra(ThreadActivity.EXTRA_FOCUS_MESSAGE_IS_MMS, focusMatch.isMms)
             }
         }
         startActivity(intent)

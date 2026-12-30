@@ -384,4 +384,8 @@
     <string name="closed_phone_cover">Außendisplay-Hinweise</string>
     <string name="view_full_message">Vollständige Nachricht anzeigen</string>
     <string name="mms_download_unavailable">Diese Nachricht enthält keine herunterladbaren Inhalte.</string>
+    <string name="star_key_back">Sternchen-Taste als Zurück</string>
+    <string name="star_key_back_summary">Langes Drücken von * wirkt als Zurück. Zum normalen Verwenden von * ausschalten.</string>
+    <string name="no_matching_messages">Keine Nachrichten entsprechen Ihrer Suche.</string>
+    <string name="message_not_found">Nachricht nicht gefunden.</string>
 </resources>

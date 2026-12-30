@@ -119,15 +119,11 @@ class ImageViewerActivity : BaseActivity() {
                 "keyCode=$keyCode action=${event.action} source=${event.source} device=${event.deviceId} repeat=${event.repeatCount}"
             )
         }
+        if (isBackKey(keyCode)) {
+            finish()
+            return true
+        }
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK -> {
-                finish()
-                return true
-            }
-            KeyEvent.KEYCODE_STAR -> {
-                finish()
-                return true
-            }
             KeyEvent.KEYCODE_VOLUME_UP -> {
                 zoomIn()
                 return true

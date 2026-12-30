@@ -205,7 +205,8 @@ fun Context.getConversationsFromTelephony(
                             archived = threadId in excluded,
                             muted = threadId in mutedThreadIds,
                             participants = phoneNumbers.joinToString(","),
-                            unreadCount = unreadCounts[threadId] ?: if (read) 0 else 1
+                            unreadCount = unreadCounts[threadId] ?: if (read) 0 else 1,
+                            usesCustomTitle = customTitle != null
                         )
                     )
                 }

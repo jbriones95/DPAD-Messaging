@@ -160,6 +160,7 @@ class DumberGroupActivity : BaseActivity() {
         back.setOnClickListener { finish() }
         options.setOnClickListener { details() }
         findViewById<View>(R.id.btn_call).visibility = View.GONE
+        findViewById<View>(R.id.btn_search_messages).visibility = View.GONE
         findViewById<View>(R.id.compose_tools_row).visibility = View.GONE
         back.nextFocusRightId = options.id
         options.nextFocusLeftId = back.id
@@ -188,7 +189,7 @@ class DumberGroupActivity : BaseActivity() {
         decline.setOnClickListener { perform { DumberGroups.action(this,ref!!,DumberGroups.Action.LEAVE) } }
         messages = ThreadAdapter(
             onMessageLongClick = { message -> messageOptions(message) },
-            onMessageClick = { message -> rowsById[message.id]?.pendingId?.let(::pendingOptions) },
+            onMessageClick = { message, _ -> rowsById[message.id]?.pendingId?.let(::pendingOptions) },
             messageStateLabel = { message -> rowsById[message.id]?.pendingId?.let { getString(R.string.dumber_group_pending) } },
             onMessageFocused = { _, number, total ->
                 findViewById<TextView>(R.id.tv_message_context).apply {
@@ -330,7 +331,7 @@ class DumberGroupActivity : BaseActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+        if (isBackKey(keyCode)) {
             finish()
             return true
         }

@@ -52,6 +52,7 @@ class MessageBodyTextViewTest {
 
         assertTrue(view.canScrollVertically(1))
         assertFalse(view.canScrollVertically(-1))
+        assertTrue(view.hasOverflow())
         assertTrue(view.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
         assertTrue(view.scrollY > 0)
 

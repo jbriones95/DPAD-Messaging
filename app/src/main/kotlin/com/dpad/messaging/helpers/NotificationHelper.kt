@@ -73,6 +73,7 @@ object NotificationHelper {
                 putExtra(ThreadActivity.EXTRA_THREAD_ID, threadId)
                 putExtra(ThreadActivity.EXTRA_THREAD_TITLE, senderName)
                 putExtra(ThreadActivity.EXTRA_PHONE_NUMBER, phoneNumber)
+                putExtra(ThreadActivity.EXTRA_FROM_NOTIFICATION, true)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -292,6 +293,7 @@ object NotificationHelper {
         val openIntent = Intent(context, ThreadActivity::class.java).apply {
             putExtra(ThreadActivity.EXTRA_THREAD_ID, threadId)
             putExtra(ThreadActivity.EXTRA_PHONE_NUMBER, phoneNumber)
+            putExtra(ThreadActivity.EXTRA_FROM_NOTIFICATION, true)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -307,6 +309,7 @@ object NotificationHelper {
             putExtra(ThreadActivity.EXTRA_THREAD_ID, threadId)
             putExtra(ThreadActivity.EXTRA_PHONE_NUMBER, phoneNumber)
             putExtra(ThreadActivity.EXTRA_RETRY_MESSAGE_ID, messageId)
+            putExtra(ThreadActivity.EXTRA_FROM_NOTIFICATION, true)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP

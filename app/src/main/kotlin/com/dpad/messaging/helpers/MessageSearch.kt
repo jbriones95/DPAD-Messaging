@@ -176,6 +176,155 @@ suspend fun Context.searchMessages(query: String): Map<Long, MessageSearchMatch>
     return matches
 }
 
+
+/**
+ * Searches SMS and MMS messages in a single conversation, newest first.
+ * Like [searchMessages], filtering happens in the provider's SQLite query.
+ */
+suspend fun Context.searchThreadMessages(
+    threadId: Long,
+    query: String,
+    limit: Int = MAX_SMS_MATCHES
+): List<MessageSearchMatch> {
+    if (threadId <= 0L) return emptyList()
+    val text = query.trim()
+    if (text.length < 2) return emptyList()
+    val pattern = "%" + text
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_") + "%"
+    val byMessage = linkedMapOf<Pair<Long, Boolean>, MessageSearchMatch>()
+
+    fun consider(match: MessageSearchMatch) {
+        if (match.snippet.isBlank()) return
+        val key = match.messageId to match.isMms
+        if (key !in byMessage) byMessage[key] = match
+    }
+
+    val recycledMmsIds = runCatching {
+        App.get().database.messagesDao().getRecycleBinMessages()
+            .filter { it.isMms }
+            .mapTo(HashSet()) { entry ->
+                entry.providerId.takeIf { id -> id > 0L } ?: -entry.id
+            }
+    }.getOrDefault(emptySet())
+
+    runCatching {
+        contentResolver.query(
+            Telephony.Sms.CONTENT_URI,
+            arrayOf(
+                Telephony.Sms._ID,
+                Telephony.Sms.THREAD_ID,
+                Telephony.Sms.BODY,
+                Telephony.Sms.DATE
+            ),
+            "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.BODY} LIKE ? ESCAPE '\\'",
+            arrayOf(threadId.toString(), pattern),
+            "${Telephony.Sms.DATE} DESC"
+        )?.use { cursor ->
+            val idxId = cursor.getColumnIndex(Telephony.Sms._ID)
+            val idxBody = cursor.getColumnIndex(Telephony.Sms.BODY)
+            val idxDate = cursor.getColumnIndex(Telephony.Sms.DATE)
+            if (idxBody < 0) return@use
+            while (cursor.moveToNext() && byMessage.size < limit) {
+                val body = cursor.getString(idxBody).orEmpty()
+                if (body.isBlank()) continue
+                consider(
+                    MessageSearchMatch(
+                        threadId = threadId,
+                        snippet = body.toSearchSnippet(),
+                        date = if (idxDate >= 0 && !cursor.isNull(idxDate)) cursor.getLong(idxDate) else 0L,
+                        messageId = if (idxId >= 0 && !cursor.isNull(idxId)) cursor.getLong(idxId) else 0L,
+                        isMms = false
+                    )
+                )
+            }
+        }
+    }
+
+    runCatching {
+        contentResolver.query(
+            Uri.parse("content://mms"),
+            arrayOf("_id", "thread_id", "sub", "date"),
+            "thread_id = ? AND sub LIKE ? ESCAPE '\\'",
+            arrayOf(threadId.toString(), pattern),
+            "date DESC"
+        )?.use { cursor ->
+            val idxId = cursor.getColumnIndex("_id")
+            val idxSubject = cursor.getColumnIndex("sub")
+            val idxDate = cursor.getColumnIndex("date")
+            if (idxSubject < 0) return@use
+            while (cursor.moveToNext() && byMessage.size < limit) {
+                val messageId = if (idxId >= 0 && !cursor.isNull(idxId)) cursor.getLong(idxId) else 0L
+                if (messageId in recycledMmsIds) continue
+                val subject = cursor.getString(idxSubject).orEmpty()
+                if (subject.isBlank()) continue
+                consider(
+                    MessageSearchMatch(
+                        threadId = threadId,
+                        snippet = subject.toSearchSnippet(),
+                        date = if (idxDate >= 0 && !cursor.isNull(idxDate)) cursor.getLong(idxDate) * 1000L else 0L,
+                        messageId = messageId,
+                        isMms = true
+                    )
+                )
+            }
+        }
+    }
+
+    runCatching {
+        val partRows = mutableListOf<Pair<Long, String>>()
+        contentResolver.query(
+            Uri.parse("content://mms/part"),
+            arrayOf("mid", "text"),
+            "ct LIKE 'text/%' AND text LIKE ? ESCAPE '\\'",
+            arrayOf(pattern),
+            null
+        )?.use { cursor ->
+            val idxMid = cursor.getColumnIndex("mid")
+            val idxText = cursor.getColumnIndex("text")
+            if (idxMid < 0 || idxText < 0) return@use
+            while (cursor.moveToNext() && partRows.size < MAX_MMS_PART_MATCHES) {
+                val mid = if (cursor.isNull(idxMid)) -1L else cursor.getLong(idxMid)
+                val body = cursor.getString(idxText).orEmpty()
+                if (mid > 0L && body.isNotBlank()) partRows.add(mid to body)
+            }
+        }
+        for ((mid, body) in partRows) {
+            if (mid in recycledMmsIds || byMessage.size >= limit) continue
+            val meta = runCatching {
+                contentResolver.query(
+                    Uri.parse("content://mms/$mid"),
+                    arrayOf("thread_id", "date"),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    val rowThreadId = if (cursor.isNull(0)) -1L else cursor.getLong(0)
+                    if (rowThreadId != threadId) return@use null
+                    val dateSeconds = if (cursor.isNull(1)) 0L else cursor.getLong(1)
+                    dateSeconds * 1000L
+                }
+            }.getOrNull() ?: continue
+            consider(
+                MessageSearchMatch(
+                    threadId = threadId,
+                    snippet = body.toSearchSnippet(),
+                    date = meta,
+                    messageId = mid,
+                    isMms = true
+                )
+            )
+        }
+    }
+
+    return byMessage.values.sortedWith(
+        compareByDescending<MessageSearchMatch> { it.date }
+            .thenByDescending { it.messageId }
+    ).take(limit)
+}
+
 private fun String.toSearchSnippet(): String {
     val normalized = replace(Regex("\\s+"), " ").trim()
     return if (normalized.length <= MAX_SNIPPET_CHARS) normalized

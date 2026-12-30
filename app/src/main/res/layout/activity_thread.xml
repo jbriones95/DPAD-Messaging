@@ -43,7 +43,7 @@
             android:contentDescription="@string/back"
             android:src="@drawable/ic_back"
             android:nextFocusLeft="@id/btn_details"
-            android:nextFocusRight="@id/btn_call"
+            android:nextFocusRight="@id/btn_search_messages"
             android:nextFocusDown="@id/rv_messages" />
 
         <!-- Contact name / thread title (not focusable — informational only) -->
@@ -75,13 +75,23 @@
             android:textSize="@dimen/text_size_small"
             android:visibility="gone" />
 
+        <!-- Search button -->
+        <ImageButton
+            android:id="@+id/btn_search_messages"
+            style="@style/ToolbarButton"
+            android:contentDescription="@string/search"
+            android:src="@drawable/ic_search"
+            android:nextFocusLeft="@id/btn_back"
+            android:nextFocusRight="@id/btn_call"
+            android:nextFocusDown="@id/rv_messages" />
+
         <!-- Call button -->
         <ImageButton
             android:id="@+id/btn_call"
             style="@style/ToolbarButton"
             android:contentDescription="@string/call"
             android:src="@drawable/ic_call"
-            android:nextFocusLeft="@id/btn_back"
+            android:nextFocusLeft="@id/btn_search_messages"
             android:nextFocusRight="@id/btn_details"
             android:nextFocusDown="@id/rv_messages" />
 

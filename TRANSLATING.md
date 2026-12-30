@@ -8,15 +8,15 @@ DPAD Messaging is a community project, and translations are welcome. The app shi
 
 | Language | Folder | Status |
 | --- | --- | --- |
-| English | `app/src/main/res/values/` | Source of truth (345 strings) |
-| German | `app/src/main/res/values-de/` | Complete (345/345) |
-| Spanish | `app/src/main/res/values-es/` | Complete (345/345) |
+| English | `app/src/main/res/values/` | Source of truth (357 strings) |
+| German | `app/src/main/res/values-de/` | Complete (357/357) |
+| Spanish | `app/src/main/res/values-es/` | Complete (357/357) |
 
 German and Spanish are complete. More languages are welcome — [open an issue](https://github.com/jbriones95/DPAD-Messaging/issues/new?template=translation.yml) to start one.
 
 ## What needs translating
 
-All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **345 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
+All user-visible text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). The app currently has **357 strings**, no plurals and no string arrays. The [full list](#full-list-of-english-strings) is at the bottom of this document, grouped by screen.
 
 ## How to contribute
 
@@ -162,6 +162,14 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `empty_message` | Empty message | — |
 | `message_description_sent` | Sent message: %1$s | Keep placeholders: `%1$s` |
 | `message_description_received` | Received message: %1$s | Keep placeholders: `%1$s` |
+| `message_description_failed` | Failed message: %1$s | Keep placeholders: `%1$s` |
+| `message_description_sending` | Sending message: %1$s | Keep placeholders: `%1$s` |
+| `message_description_scheduled` | Scheduled message: %1$s | Keep placeholders: `%1$s` |
+| `attachment_kind_image` | Image | — |
+| `attachment_kind_audio` | Audio | — |
+| `attachment_kind_video` | Video | — |
+| `attachment_kind_file` | File | — |
+| `photo_position` | Photo %1$d of %2$d | Keep placeholders: `%1$d`, `%2$d` |
 | `message_context_position` | Message %1$d of %2$d | Keep placeholders: `%1$d`, `%2$d` |
 | `schedule` | Schedule | — |
 | `schedule_set` | Set time | — |
@@ -515,8 +523,12 @@ This list mirrors `app/src/main/res/values/strings.xml`. Keys in `backticks` are
 | `closed_phone_cover` | Cover-screen alerts | — |
 | `view_full_message` | View full message | — |
 | `mms_download_unavailable` | This message has no downloadable content. | — |
+| `star_key_back` | Asterisk key goes back | — |
+| `star_key_back_summary` | Long-press * acts as Back. Turn off to use * normally. | — |
+| `no_matching_messages` | No messages match your search. | — |
+| `message_not_found` | Message not found. | — |
 
-<!-- 345 strings -->
+<!-- 357 strings -->
 
 ## Keeping this list current
 

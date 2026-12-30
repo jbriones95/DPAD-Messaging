@@ -41,6 +41,11 @@ class DpadRecyclerView @JvmOverloads constructor(
         val lm = layoutManager as? LinearLayoutManager
 
         if (lm != null) {
+            if (direction == FOCUS_UP || direction == FOCUS_DOWN) {
+                // A momentarily detached child has no adapter position. Do not
+                // fall through to FocusFinder with a stale view; just keep focus.
+                if (getFocusedAdapterPosition(focused) == RecyclerView.NO_POSITION) return null
+            }
             when (direction) {
                 FOCUS_UP -> {
                     val firstVisible = lm.findFirstVisibleItemPosition()
@@ -49,12 +54,19 @@ class DpadRecyclerView @JvmOverloads constructor(
                     // above the focused item (e.g. a date header at position 0),
                     // so checking only focusedPos <= 0 misses the edge and lets
                     // focus escape above the list.
-                    val atTop = firstVisible <= 0 && (
-                        focusedPos == RecyclerView.NO_POSITION ||
-                            !hasFocusableItemBefore(focusedPos)
-                        )
+                    // Do not treat an unresolved focused view as the top edge:
+                    // during a fast scroll the old child can be momentarily
+                    // detached. Escaping then would jump to the toolbar even
+                    // though earlier messages still exist above.
+                    val atTop = focusedPos != RecyclerView.NO_POSITION &&
+                        firstVisible == 0 &&
+                        !hasFocusableItemBefore(focusedPos)
                     if (atTop) {
-                        onTopEdgeReached?.invoke()
+                        val handler = onTopEdgeReached
+                        if (handler != null) {
+                            handler.invoke()
+                            return null
+                        }
                         if (consumeUpAtTop) return focused
                         // Let the framework find the next focusable view above this RecyclerView
                         return focusSearchParent(direction)
@@ -185,16 +197,18 @@ class DpadRecyclerView @JvmOverloads constructor(
 
     /**
      * Scrolls to and focuses the item at [position].
-     * Skips focus restoration if the user has already navigated during the layout delay.
+     * Skips focus restoration if the user has already navigated during the layout delay,
+     * unless [force] is true (jumping to a search result).
      */
-    fun focusItem(position: Int) {
+    fun focusItem(position: Int, force: Boolean = false) {
         if (position < 0) return
         scrollToPosition(position)
-        post {
-            if (focusedChild == null) {
-                focusItemView(position)
-            }
+        fun tryFocus(attempt: Int) {
+            if (!force && focusedChild != null) return
+            if (focusItemView(position)) return
+            if (attempt < 2) post { tryFocus(attempt + 1) }
         }
+        post { tryFocus(0) }
     }
 
     /** Focuses the actual message bubble, not the non-focusable item wrapper. */

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- D-pad scrolling up in the inbox no longer jumps to the toolbar mid-list; sideways navigation from the inbox list reaches the toolbar buttons.
+- Selecting a search result opens and focuses that exact message, including older history, and conversations now have their own Search button for finding messages inside the thread.
+- Contact suggestions and names ignore number formatting, so typing a saved number without dashes still matches the contact, and inbox names stay consistent.
+- Short-press picture messages to open the image full screen, and short-press long text messages to view the full text.
+- New "Asterisk key goes back" setting lets you disable * acting as Back.
+- Back from a conversation opened from a notification returns to the inbox instead of exiting the app.
+
 ## 0.5.26
 
 - D-pad navigation no longer gets stuck at the top of a conversation. At the oldest message, Up stays there and Down moves back through the chat normally, and pressing Down from the toolbar lands on the first visible message instead of jumping to the newest one.

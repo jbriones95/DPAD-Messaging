@@ -159,6 +159,7 @@ object BackupManager {
                 messageNotificationStyle = prefs.messageNotificationStyle,
                 messageVibrationStyle = prefs.messageVibrationStyle,
                 experimentalUpdates = prefs.experimentalUpdates,
+                starKeyGoesBack = prefs.starKeyGoesBack,
                 contactColors = prefs.exportContactColors()
             )
         )
@@ -250,6 +251,7 @@ object BackupManager {
             p.messageNotificationStyle?.let { prefs.messageNotificationStyle = it }
             p.messageVibrationStyle?.let { prefs.messageVibrationStyle = it }
             p.experimentalUpdates?.let { prefs.experimentalUpdates = it }
+            p.starKeyGoesBack?.let { prefs.starKeyGoesBack = it }
             p.contactColors?.let { prefs.replaceContactColors(it) }
 
             val muted = p.mutedThreads.mapNotNull { it.toLongOrNull() }.toSet()

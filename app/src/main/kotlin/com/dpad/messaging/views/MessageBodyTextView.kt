@@ -99,6 +99,9 @@ class MessageBodyTextView @JvmOverloads constructor(
         return true
     }
 
+    /** True when the body is taller than the capped bubble and can be scrolled. */
+    fun hasOverflow(): Boolean = canScrollVertically(1) || canScrollVertically(-1)
+
     /** Scrolls a line at a time; false lets focus leave the message at the edge. */
     private fun scrollByLine(direction: Int): Boolean {
         val layout = layout ?: return false

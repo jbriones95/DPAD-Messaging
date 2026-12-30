@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
 import com.dpad.messaging.helpers.Prefs
 import com.dpad.messaging.helpers.ThemeManager
@@ -26,6 +27,11 @@ abstract class BaseActivity : AppCompatActivity() {
         }
         super.onCreate(savedInstanceState)
     }
+
+    /** Hardware Back, or * when the user has left star-as-back enabled. */
+    protected fun isBackKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_BACK ||
+            (keyCode == KeyEvent.KEYCODE_STAR && Prefs.get().starKeyGoesBack)
 
     override fun onResume() {
         super.onResume()

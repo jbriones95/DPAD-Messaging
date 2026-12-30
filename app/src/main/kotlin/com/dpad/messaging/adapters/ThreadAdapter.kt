@@ -41,7 +41,7 @@ class ThreadAdapter(
     private val onAttachmentAction: (MmsAttachment) -> Unit = {},
     var threadNumbers: List<String> = emptyList(),
     private val onMessageFocused: (Message, Int, Int) -> Unit = { _, _, _ -> },
-    private val onMessageClick: ((Message) -> Unit)? = null,
+    private val onMessageClick: ((Message, Boolean) -> Unit)? = null,
     private val messageStateLabel: (Message) -> String? = { null }
 ) : ListAdapter<ThreadItem, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
 
@@ -475,7 +475,13 @@ class ThreadAdapter(
         reactions: List<MessageReaction> = emptyList(),
         positionProvider: () -> Int
     ) {
-        onMessageClick?.let { action -> bubble.setOnClickListener { action(message) } }
+        val bodyIsOverflowed = bodyTextViews.firstOrNull()
+            ?.let { it as? com.dpad.messaging.views.MessageBodyTextView }
+        onMessageClick?.let { action ->
+            bubble.setOnClickListener {
+                action(message, bodyIsOverflowed?.hasOverflow() == true)
+            }
+        }
         bubble.contentDescription = messageDescription(bubble.context, message, reactions)
         val colors = restingColors?.map { bubble.context.getColor(it) }
             ?: textViews.map { it.currentTextColor }

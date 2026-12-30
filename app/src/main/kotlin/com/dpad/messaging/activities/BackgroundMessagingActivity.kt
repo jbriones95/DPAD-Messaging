@@ -48,7 +48,7 @@ class BackgroundMessagingActivity : BaseActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+        if (isBackKey(keyCode)) {
             finish()
             return true
         }

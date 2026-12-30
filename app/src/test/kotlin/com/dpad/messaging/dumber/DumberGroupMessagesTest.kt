@@ -47,7 +47,7 @@ class DumberGroupMessagesTest {
         val display = rows.mapIndexed { index, row -> row.display(index.toLong(), "Alice", "Unable to decrypt", "Unsupported") }
         var clicked: Long? = null
         val adapter = com.dpad.messaging.adapters.ThreadAdapter(
-            onMessageLongClick = {}, onMessageClick = { clicked = it.id }, messageStateLabel = { "Pending" })
+            onMessageLongClick = {}, onMessageClick = { message, _ -> clicked = message.id }, messageStateLabel = { "Pending" })
         adapter.submitList(com.dpad.messaging.models.ThreadItem.fromMessages(display))
         val received = adapter.onCreateViewHolder(parent, adapter.getItemViewType(1))
         adapter.onBindViewHolder(received, 1)

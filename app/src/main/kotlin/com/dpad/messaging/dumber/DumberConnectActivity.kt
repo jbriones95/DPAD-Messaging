@@ -213,7 +213,7 @@ class DumberConnectActivity: BaseActivity() {
         }
     }
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_STAR || keyCode == KeyEvent.KEYCODE_BACK) { goBack(); return true }
+        if (isBackKey(keyCode)) { goBack(); return true }
         return super.onKeyDown(keyCode, event)
     }
     override fun onPause() { refresh?.cancel();super.onPause() }

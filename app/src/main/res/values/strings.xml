@@ -383,4 +383,8 @@
     <string name="closed_phone_cover">Cover-screen alerts</string>
     <string name="view_full_message">View full message</string>
     <string name="mms_download_unavailable">This message has no downloadable content.</string>
+    <string name="star_key_back">Asterisk key goes back</string>
+    <string name="star_key_back_summary">Long-press * acts as Back. Turn off to use * normally.</string>
+    <string name="no_matching_messages">No messages match your search.</string>
+    <string name="message_not_found">Message not found.</string>
 </resources>

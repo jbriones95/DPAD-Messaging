@@ -295,7 +295,7 @@ class RecycleBinActivity : BaseActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_STAR) { finish(); return true }
+        if (isBackKey(keyCode)) { finish(); return true }
         return super.onKeyDown(keyCode, event)
     }
 }

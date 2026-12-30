@@ -234,7 +234,7 @@ class BlockedNumbersActivity : BaseActivity() {
         keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_STAR) {
+        if (isBackKey(keyCode)) {
             finish()
             return true
         }

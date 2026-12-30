@@ -62,6 +62,7 @@ import com.dpad.messaging.helpers.MessageCache
 import com.dpad.messaging.helpers.MmsPartCache
 import com.dpad.messaging.helpers.ReactionParser
 import com.dpad.messaging.helpers.MessageSenders
+import com.dpad.messaging.helpers.searchThreadMessages
 import com.dpad.messaging.helpers.MmsAttachmentSaver
 import com.dpad.messaging.helpers.MmsDownloadPolicy
 import com.dpad.messaging.helpers.MmsHelper
@@ -81,6 +82,7 @@ import com.dpad.messaging.models.MessageReaction
 import com.dpad.messaging.models.ThreadItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
@@ -150,6 +152,11 @@ class ThreadActivity : BaseActivity() {
     private var messageLoadGeneration = 0L
     private var markThreadReadJob: Job? = null
     private var focusedMessageKey: MessageFocusKey? = null
+    private var pendingJumpMessage: MessageJump? = null
+    private var historyJumpJob: Job? = null
+    private var jumpLoading = false
+    private var jumpGeneration = 0
+    private var threadSearchJob: Job? = null
     private var composeTouched = false
     private var applyingDraft = false
     private var simTouched = false
@@ -174,6 +181,11 @@ class ThreadActivity : BaseActivity() {
         val id: Long,
         val isMms: Boolean,
         val isIncoming: Boolean
+    )
+
+    private data class MessageJump(
+        val id: Long,
+        val isMms: Boolean
     )
 
     // ─── Lifecycle ─────────────────────────────────────────────────────────
@@ -415,6 +427,8 @@ class ThreadActivity : BaseActivity() {
 
     override fun onDestroy() {
         historyLoadJob?.cancel()
+        historyJumpJob?.cancel()
+        threadSearchJob?.cancel()
         unregisterProviderObserver()
         stopAttachmentReplay()
         runCatching { recorder?.release() }
@@ -482,13 +496,15 @@ class ThreadActivity : BaseActivity() {
             }
         }
 
-        binding.btnBack.setOnClickListener { finish() }
+        binding.btnBack.setOnClickListener { navigateBack() }
 
-        listOf(binding.btnBack, binding.btnCall, binding.btnDetails).forEach { button ->
+        listOf(binding.btnBack, binding.btnSearchMessages, binding.btnCall, binding.btnDetails).forEach { button ->
             button.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) clearFocusedMessage()
             }
         }
+
+        binding.btnSearchMessages.setOnClickListener { showThreadSearchDialog() }
 
         binding.btnCall.setOnClickListener {
             handleCallAction()
@@ -514,6 +530,7 @@ class ThreadActivity : BaseActivity() {
             } else false
         }
         binding.btnBack.setOnKeyListener(goToMessages)
+        binding.btnSearchMessages.setOnKeyListener(goToMessages)
         binding.btnCall.setOnKeyListener(goToMessages)
         binding.btnDetails.setOnKeyListener(goToMessages)
 
@@ -525,6 +542,7 @@ class ThreadActivity : BaseActivity() {
         val tint = ThemeManager.focusAwareTint(this)
 
         binding.btnBack.imageTintList = tint
+        binding.btnSearchMessages.imageTintList = tint
         binding.btnCall.imageTintList = tint
         binding.btnDetails.imageTintList = tint
         binding.btnAttach.imageTintList = tint
@@ -566,7 +584,7 @@ class ThreadActivity : BaseActivity() {
             onMessageLongClick = { message -> showMessageContextMenu(message) },
             onAttachmentAction = { attachment -> showAttachmentContextMenu(attachment) },
             threadNumbers = (participants + phoneNumber).filter { it.isNotBlank() },
-            onMessageClick = { message -> handleMessageClick(message) },
+            onMessageClick = { message, bodyOverflowed -> handleMessageClick(message, bodyOverflowed) },
             onMessageFocused = { message, number, total ->
                 focusedMessageKey = MessageFocusKey(message.id, message.isMms, message.isIncoming)
                 binding.tvMessageContext.text = getString(R.string.message_context_position, number, total)
@@ -1695,6 +1713,10 @@ class ThreadActivity : BaseActivity() {
 
         val generation = ++messageLoadGeneration
         historyLoadJob?.cancel()
+        historyJumpJob?.cancel()
+        historyJumpJob = null
+        jumpGeneration++
+        jumpLoading = false
         historyLoading = false
         val pageSize = initialMessagePageSize
         val cachedAll = MessageCache.get(threadId)
@@ -1744,7 +1766,7 @@ class ThreadActivity : BaseActivity() {
 
     /** Loads the next older page when the user reaches the top of the thread. */
     private fun loadOlderMessages() {
-        if (historyLoading || !hasMoreHistory || loadMessagesJob?.isActive == true) return
+        if (historyLoading || jumpLoading || !hasMoreHistory || loadMessagesJob?.isActive == true) return
         historyLoading = true
         val generation = messageLoadGeneration
         val offset = providerLoadedCount
@@ -1784,6 +1806,21 @@ class ThreadActivity : BaseActivity() {
             }
             if (generation != messageLoadGeneration) return@launch
             threadAdapter.submitList(items) {
+                val jump = pendingJumpMessage
+                if (jump != null) {
+                    val jumpPosition = messageItemPosition(items, jump)
+                    if (jumpPosition >= 0) {
+                        pendingJumpMessage = null
+                        scrollToBottomAfterSend = false
+                        hasInitializedList = true
+                        binding.rvMessages.focusItem(jumpPosition, force = true)
+                        return@submitList
+                    }
+                    if (!fromCache && hasMoreHistory && !jumpLoading) {
+                        loadOlderUntilJump(jump)
+                    }
+                    return@submitList
+                }
                 // Scroll to bottom on initial load so the latest message is visible.
                 // After sending, the compose field keeps focus and the just-sent
                 // bubble would be appended below the viewport — scroll it into view.
@@ -1819,6 +1856,191 @@ class ThreadActivity : BaseActivity() {
         }
     }
 
+    private fun messageItemPosition(items: List<ThreadItem>, jump: MessageJump): Int =
+        items.indexOfFirst { item ->
+            val message = when (item) {
+                is ThreadItem.SentMessage -> item.message
+                is ThreadItem.ReceivedMessage -> item.message
+                is ThreadItem.SendingMessage -> item.message
+                else -> null
+            }
+            message != null && message.id == jump.id && message.isMms == jump.isMms
+        }
+
+    /** Loads older history pages until [jump] is available, then focuses it. */
+    private fun loadOlderUntilJump(jump: MessageJump) {
+        if (jumpLoading || loadMessagesJob?.isActive == true) return
+        if (!hasMoreHistory) {
+            pendingJumpMessage = null
+            android.widget.Toast.makeText(this, R.string.message_not_found, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        historyLoadJob?.cancel()
+        historyLoading = false
+        jumpLoading = true
+        val requestId = ++jumpGeneration
+        val generation = messageLoadGeneration
+        historyJumpJob = lifecycleScope.launch {
+            var loaded = MessageCache.get(threadId).orEmpty()
+            var found = loaded.any { it.id == jump.id && it.isMms == jump.isMms }
+            try {
+                while (!found) {
+                    val offset = providerLoadedCount
+                    val page = withContext(Dispatchers.IO) {
+                        getMessagesForThread(
+                            threadId,
+                            App.get().contactHelper,
+                            limit = historyPageSize,
+                            offset = offset
+                        )
+                    }
+                    if (generation != messageLoadGeneration) return@launch
+                    if (page.isEmpty()) {
+                        hasMoreHistory = false
+                        break
+                    }
+                    loaded = mergeMessagePage(loaded, page)
+                    val newCount = loaded.count { !(it.isScheduled && it.type == Message.TYPE_QUEUED) }
+                    providerLoadedCount = newCount
+                    hasMoreHistory = page.size >= historyPageSize
+                    found = loaded.any { it.id == jump.id && it.isMms == jump.isMms }
+                    if (found || page.size < historyPageSize) break
+                    if (newCount <= offset) break
+                }
+                if (generation != messageLoadGeneration) return@launch
+                if (found) {
+                    MessageCache.put(threadId, loaded)
+                    displayMessages(loaded, fromCache = true, generation = generation)
+                } else {
+                    pendingJumpMessage = null
+                    android.widget.Toast.makeText(
+                        this@ThreadActivity,
+                        R.string.message_not_found,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } finally {
+                if (requestId == jumpGeneration) jumpLoading = false
+            }
+        }.also { job ->
+            job.invokeOnCompletion {
+                if (requestId == jumpGeneration) jumpLoading = false
+            }
+        }
+    }
+
+    private fun requestJumpToMessage(messageId: Long, isMms: Boolean) {
+        if (messageId <= 0L) return
+        val jump = MessageJump(messageId, isMms)
+        val position = messageItemPosition(threadAdapter.currentList, jump)
+        if (position >= 0) {
+            binding.rvMessages.focusItem(position, force = true)
+            return
+        }
+        historyJumpJob?.cancel()
+        historyJumpJob = null
+        jumpGeneration++
+        jumpLoading = false
+        pendingJumpMessage = jump
+        val cached = MessageCache.get(threadId).orEmpty()
+        when {
+            cached.any { it.id == messageId && it.isMms == isMms } && threadAdapter.currentList.isNotEmpty() ->
+                displayMessages(cached, fromCache = true)
+            loadMessagesJob?.isActive == true -> Unit
+            hasMoreHistory -> loadOlderUntilJump(jump)
+            else -> loadMessages()
+        }
+    }
+
+    private fun showThreadSearchDialog() {
+        val padding = (20 * resources.displayMetrics.density).toInt()
+        val input = com.dpad.messaging.views.DpadComposeEditText(this).apply {
+            hint = getString(R.string.search_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSingleLine = true
+            setTextColor(getColor(R.color.colorOnBackground))
+            setHintTextColor(getColor(R.color.composeHint))
+            setPadding(padding, padding, padding, padding)
+        }
+        val container = android.widget.FrameLayout(this).apply {
+            setPadding(padding, padding / 2, padding, 0)
+            addView(
+                input,
+                android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.search)
+            .setView(container)
+            .setPositiveButton(R.string.search, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        fun runSearch() {
+            if (!dialog.isShowing) return
+            val query = input.text?.toString().orEmpty().trim()
+            if (query.length < 2) return
+            dialog.dismiss()
+            searchThread(query)
+        }
+        input.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                runSearch(); true
+            } else false
+        }
+        input.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
+            ) {
+                runSearch(); true
+            } else false
+        }
+        dialog.setOnShowListener {
+            input.requestFocus()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { runSearch() }
+        }
+        dialog.show()
+    }
+
+    private fun searchThread(query: String) {
+        threadSearchJob?.cancel()
+        threadSearchJob = lifecycleScope.launch {
+            val matches = withContext(Dispatchers.IO) {
+                runCatching { searchThreadMessages(threadId, query) }.getOrDefault(emptyList())
+            }
+            if (!isActive) return@launch
+            if (matches.isEmpty()) {
+                AlertDialog.Builder(this@ThreadActivity)
+                    .setTitle(R.string.search)
+                    .setMessage(R.string.no_matching_messages)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                return@launch
+            }
+            val labels = matches.map { match ->
+                val date = if (match.date > 0L) {
+                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                        .format(java.util.Date(match.date))
+                } else ""
+                val snippet = match.snippet.replace(Regex("\\s+"), " ").trim().take(80)
+                if (date.isBlank()) snippet else "$snippet — $date"
+            }.toTypedArray()
+            AlertDialog.Builder(this@ThreadActivity)
+                .setTitle(R.string.search)
+                .setItems(labels) { _, which ->
+                    matches.getOrNull(which)?.let { requestJumpToMessage(it.messageId, it.isMms) }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
     private fun extractThreadExtras(intent: Intent?) {
         threadId = intent?.getLongExtra(EXTRA_THREAD_ID, -1L) ?: -1L
         threadTitle = intent?.getStringExtra(EXTRA_THREAD_TITLE) ?: ""
@@ -1826,6 +2048,15 @@ class ThreadActivity : BaseActivity() {
         participants = intent?.getStringExtra(EXTRA_PARTICIPANTS)
             ?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }
             ?: listOf(phoneNumber).filter { it.isNotBlank() }
+        val focusId = intent?.getLongExtra(EXTRA_FOCUS_MESSAGE_ID, -1L) ?: -1L
+        if (focusId > 0L) {
+            pendingJumpMessage = MessageJump(
+                focusId,
+                intent?.getBooleanExtra(EXTRA_FOCUS_MESSAGE_IS_MMS, false) ?: false
+            )
+            intent?.removeExtra(EXTRA_FOCUS_MESSAGE_ID)
+            intent?.removeExtra(EXTRA_FOCUS_MESSAGE_IS_MMS)
+        }
     }
 
     private fun handleRetryIntent(intent: Intent?) {
@@ -2153,16 +2384,35 @@ class ThreadActivity : BaseActivity() {
      * Incoming MMS rows can exist before their parts have downloaded. A plain tap
      * on such a bubble starts the deferred download instead of doing nothing.
      */
-    private fun handleMessageClick(message: Message) {
+    private fun handleMessageClick(message: Message, bodyOverflowed: Boolean) {
         if (message.type == Message.TYPE_FAILED && !message.isIncoming) {
             retryMessage(message)
             return
         }
-        if (!message.isMms || !message.isIncoming) return
-        val attachments = runCatching { MmsAttachmentJson.decode(message.attachmentsJson) }
-            .getOrDefault(emptyList())
+        val attachments = if (message.isMms) {
+            runCatching { MmsAttachmentJson.decode(message.attachmentsJson) }
+                .getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        if (message.isMms) {
+            val image = attachments.firstOrNull {
+                it.mimeType.startsWith("image/") || it.mimeType.isBlank()
+            }
+            if (image != null) {
+                openImageAttachment(image)
+                return
+            }
+        }
         val hasReadableBody = message.body.isNotBlank() && message.body != "MMS"
-        if (attachments.isNotEmpty() || hasReadableBody) return
+        if (!message.isMms || !message.isIncoming) {
+            if (bodyOverflowed && message.body.isNotBlank()) showFullMessage(message.body)
+            return
+        }
+        if (attachments.isNotEmpty() || hasReadableBody) {
+            if (bodyOverflowed && message.body.isNotBlank()) showFullMessage(message.body)
+            return
+        }
 
         // The row may have been queried before its parts were persisted. Recheck
         // once before treating it as empty.
@@ -2197,6 +2447,15 @@ class ThreadActivity : BaseActivity() {
         android.widget.Toast.makeText(
             this, R.string.mms_empty_hidden, android.widget.Toast.LENGTH_SHORT
         ).show()
+    }
+
+    private fun openImageAttachment(attachment: MmsAttachment) {
+        startActivity(
+            Intent(this, ImageViewerActivity::class.java)
+                .putExtra(ImageViewerActivity.EXTRA_IMAGE_URI, attachment.uri)
+                .putExtra(ImageViewerActivity.EXTRA_MIME_TYPE, attachment.mimeType)
+                .putExtra(ImageViewerActivity.EXTRA_FILE_NAME, attachment.fileName)
+        )
     }
 
     private suspend fun showSendNotStartedFeedback() {
@@ -2851,12 +3110,25 @@ class ThreadActivity : BaseActivity() {
 
     // ─── Key handling ───────────────────────────────────────────────────────
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_BACK,
-            KeyEvent.KEYCODE_STAR -> { finish(); true }
-            else -> super.onKeyDown(keyCode, event)
+    /** Notification/external launches can make this the task root; Back must reach the inbox. */
+    private fun navigateBack() {
+        val fromNotification = intent?.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false) == true
+        if (fromNotification || isTaskRoot) {
+            startActivity(
+                Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+            )
         }
+        finish()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isBackKey(keyCode)) {
+            navigateBack()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     companion object {
@@ -2864,6 +3136,9 @@ class ThreadActivity : BaseActivity() {
         const val EXTRA_THREAD_TITLE = "extra_thread_title"
         const val EXTRA_PHONE_NUMBER = "extra_phone_number"
         const val EXTRA_RETRY_MESSAGE_ID = "extra_retry_message_id"
+        const val EXTRA_FOCUS_MESSAGE_ID = "extra_focus_message_id"
+        const val EXTRA_FOCUS_MESSAGE_IS_MMS = "extra_focus_message_is_mms"
+        const val EXTRA_FROM_NOTIFICATION = "extra_from_notification"
         const val EXTRA_PREFILL_ATTACHMENT_URI = "extra_prefill_attachment_uri"
         const val EXTRA_PREFILL_ATTACHMENT_URIS = "extra_prefill_attachment_uris"
         /** Comma-separated participant numbers; present for group threads. */

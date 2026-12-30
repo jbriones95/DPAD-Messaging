@@ -21,6 +21,7 @@ class Prefs private constructor(context: Context) {
     companion object {
         private const val KEY_DELIVERY_REPORTS    = "delivery_reports"
         private const val KEY_SEND_ON_ENTER       = "send_on_enter"
+        private const val KEY_STAR_KEY_GOES_BACK   = "star_key_goes_back"
         private const val KEY_CHARACTER_COUNTER   = "character_counter"
         private const val KEY_SEND_GROUP_MESSAGE_MMS = "send_group_message_mms"
         private const val KEY_USE_LIBRARY_SMS_SENDING = "use_library_sms_sending"
@@ -96,6 +97,11 @@ class Prefs private constructor(context: Context) {
     var sendOnEnter: Boolean
         get() = prefs.getBoolean(KEY_SEND_ON_ENTER, true)
         set(v) = prefs.edit().putBoolean(KEY_SEND_ON_ENTER, v).apply()
+
+    /** Treat the * key as Back on keypad phones. Default: true. */
+    var starKeyGoesBack: Boolean
+        get() = prefs.getBoolean(KEY_STAR_KEY_GOES_BACK, true)
+        set(v) = prefs.edit().putBoolean(KEY_STAR_KEY_GOES_BACK, v).apply()
 
     /** Show remaining characters and segment count in the compose bar. Default: false. */
     var characterCounter: Boolean

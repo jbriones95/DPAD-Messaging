@@ -31,6 +31,7 @@ data class BackupPreferences(
     val messageNotificationStyle: String? = null,
     val messageVibrationStyle: String? = null,
     val experimentalUpdates: Boolean? = null,
+    val starKeyGoesBack: Boolean? = null,
     val contactColors: Map<String, Int>? = null
 )
 
