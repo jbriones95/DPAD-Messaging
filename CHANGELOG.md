@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.27
 
 - D-pad scrolling up in the inbox no longer jumps to the toolbar mid-list; sideways navigation from the inbox list reaches the toolbar buttons.
 - Selecting a search result opens and focuses that exact message, including older history, and conversations now have their own Search button for finding messages inside the thread.

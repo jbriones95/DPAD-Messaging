@@ -1,0 +1,5 @@
+Bug-fix release.
+
+D-pad scrolling no longer jumps to the toolbar mid-list, and sideways navigation from the inbox reaches the toolbar buttons. Selecting a search result opens that exact message, and conversations now have their own Search button.
+
+Contact suggestions and inbox names ignore number formatting. Short-press picture messages to open them full screen and long texts to view the full message. Added an option to disable * as Back. Back from a notification-opened conversation returns to the inbox.
